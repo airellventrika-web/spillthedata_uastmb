@@ -1,0 +1,2684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpillTheData — Audience Intelligence Dashboard</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            sentVeryPos: '#0D9488',
+            sentPos: '#34D399',
+            sentNeu: '#94A3B8',
+            sentNeg: '#F59E0B',
+            sentVeryNeg: '#EF4444',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom subtle animations and scrollbar polish */
+    html { scroll-behavior: smooth; }
+    @keyframes floatMochi {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    .mochi-float:hover svg {
+      animation: floatMochi 1.4s ease-in-out infinite;
+    }
+    mark.search-hl {
+      background-color: #FEF08A;
+      color: #1E293B;
+      padding: 0 2px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Toast / Inline Notification Banner (No alert() used anywhere) -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-md rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg transition-all duration-300">
+    <div class="flex items-start gap-3">
+      <span id="toastDot" class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-teal-600"></span>
+      <div class="text-sm text-slate-700" id="toastMessage"></div>
+      <button onclick="hideToast()" class="ml-auto text-slate-400 hover:text-slate-600 text-xs font-semibold px-1.5 py-0.5 rounded">✕</button>
+    </div>
+  </div>
+
+  <!-- Top Executive Navigation Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
+      <div class="flex items-center gap-3">
+        <!-- Brand Icon -->
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-teal-600 text-white shadow-sm">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight text-slate-900 sm:text-lg">SpillTheData</h1>
+            <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200/70">ID + EN NLP</span>
+          </div>
+          <p class="text-xs text-slate-500">Audience Intelligence — Zero-hardcode CSV comment hygiene, 5-tier sentiment &amp; content strategy</p>
+        </div>
+      </div>
+
+      <!-- Header Actions (Visible after upload) -->
+      <div id="headerActions" class="hidden flex-wrap items-center gap-2">
+        <span id="activeFileBadge" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 max-w-[220px] truncate">
+          <span class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="activeFileName" class="truncate">dataset.csv</span>
+        </span>
+        <button id="toggleMappingBtn" onclick="toggleColumnMapper()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+          <svg class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          Column Mapping
+        </button>
+        <button onclick="exportFilteredCSV()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+          <svg class="h-3.5 w-3.5 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Export Subset (.csv)
+        </button>
+        <button onclick="exportExecutiveSummary()" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition">
+          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          Export Summary (.md)
+        </button>
+        <button onclick="resetToUploadState()" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-rose-600 hover:border-rose-200 transition" title="Upload another CSV">
+          New CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- INITIAL STATE: CLEAN UPLOAD DROPZONE (ZERO HARDCODED METRICS)         -->
+  <!-- ===================================================================== -->
+  <main id="uploadLandingSection" class="mx-auto flex min-h-[calc(100vh-73px)] max-w-4xl flex-col items-center justify-center px-4 py-12 sm:px-6">
+    <div class="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
+      <div class="mx-auto max-w-2xl text-center">
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-700 border border-teal-200/80">
+          100% Client-Side Deterministic Analysis
+        </span>
+        <h2 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          Turn Raw Social Comments into Content Strategy
+        </h2>
+        <p class="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
+          Upload your CSV export from TikTok, YouTube, Instagram, or any social scraper. Every KPI, 5-tier sentiment score, topic cluster, and recommendation is computed live from your file with automatic PII anonymization.
+        </p>
+      </div>
+
+      <!-- Drag & Drop Zone -->
+      <div
+        id="dropZone"
+        role="button"
+        tabindex="0"
+        class="mt-8 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-12 text-center transition-all hover:border-indigo-500 hover:bg-indigo-50/30 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      >
+        <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+        <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-sm border border-slate-200 text-indigo-600">
+          <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+        </div>
+        <p class="mt-4 text-base font-semibold text-slate-900">
+          Drag &amp; drop your <span class="text-indigo-600">.CSV</span> file here, or <span class="underline decoration-indigo-400 underline-offset-2 text-indigo-600">browse files</span>
+        </p>
+        <p class="mt-1.5 text-xs text-slate-500">
+          Supports UTF-8, quoted multiline comments, Bahasa Indonesia &amp; English, and Apify / standard schemas
+        </p>
+      </div>
+
+      <!-- Schema & Privacy Guarantees -->
+      <div class="mt-8 grid grid-cols-1 gap-4 border-t border-slate-100 pt-6 sm:grid-cols-3">
+        <div class="rounded-xl bg-slate-50 p-3.5 border border-slate-200/60">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Auto-Schema Detection</p>
+          <p class="mt-1 text-xs text-slate-500 leading-relaxed">
+            Automatically detects <code class="font-mono text-[11px] text-slate-700">text</code>, <code class="font-mono text-[11px] text-slate-700">diggCount/likes</code>, <code class="font-mono text-[11px] text-slate-700">videoWebUrl/source</code>, and timestamps with manual override.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-3.5 border border-slate-200/60">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Bilingual ID + EN NLP</p>
+          <p class="mt-1 text-xs text-slate-500 leading-relaxed">
+            Handles Indonesian colloquial slang (<code class="font-mono text-[11px] text-slate-700">gk, bgt, mantap, macet, tolong</code>), negation, intensifiers, emojis, and TF-IDF topics.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-3.5 border border-slate-200/60">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Strict Anonymization</p>
+          <p class="mt-1 text-xs text-slate-500 leading-relaxed">
+            Usernames become neutral <code class="font-mono text-[11px] text-slate-700">User #0001</code> tags and inline <code class="font-mono text-[11px] text-slate-700">@handles</code> or URLs are scrubbed automatically.
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- ANALYTICS DASHBOARD (RENDERED DYNAMICALLY AFTER CSV UPLOAD)           -->
+  <!-- ===================================================================== -->
+  <div id="dashboardContainer" class="hidden mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+
+    <!-- Collapsible Manual Column Mapping Bar -->
+    <section id="columnMappingPanel" class="hidden rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-indigo-200/60">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">CSV Schema &amp; Column Mapping</h3>
+          <p class="text-xs text-slate-600">Verify or override auto-detected columns. Changes recalculate the entire dashboard immediately.</p>
+        </div>
+        <button onclick="applyManualMapping()" class="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition">
+          Re-Run Analysis
+        </button>
+      </div>
+      <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Comment Text (Required)</label>
+          <select id="mapTextCol" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"></select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Platform / Source</label>
+          <select id="mapSourceCol" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"></select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Likes / Engagement</label>
+          <select id="mapLikesCol" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"></select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Author (Anonymized Only)</label>
+          <select id="mapAuthorCol" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"></select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Timestamp / Date</label>
+          <select id="mapDateCol" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"></select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Epistemic Legend & Client-Side NLP Transparency Banner -->
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600 shadow-2xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-semibold text-slate-800">Epistemic Tags:</span>
+        <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 border border-slate-200">FACT</span>
+        <span>Exact counts, % &amp; anonymized quotes</span>
+        <span class="text-slate-300">|</span>
+        <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-800 border border-amber-200">INTERPRETATION</span>
+        <span>Synthesized audience theme</span>
+        <span class="text-slate-300">|</span>
+        <span class="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 border border-indigo-200">RECOMMENDATION</span>
+        <span>Proposed content action</span>
+      </div>
+      <div class="text-[11px] text-slate-500">
+        NLP Scope: Deterministic bilingual (ID/EN) weighted lexicon + corpus TF-IDF clustering (<span id="detectedLangBadge" class="font-semibold text-slate-700">Auto</span>)
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- 1. TOP SUMMARY KPI CARDS (DATA HYGIENE & ACTIVE SOURCES)            -->
+    <!-- =================================================================== -->
+    <section aria-label="Data Hygiene KPIs" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <!-- KPI 1: Initial Row Count -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Jumlah Data Awal</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">FACT</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <p id="kpiRawCount" class="text-3xl font-extrabold tracking-tight text-slate-900">0</p>
+          <span class="text-xs font-medium text-slate-500">raw rows</span>
+        </div>
+        <p class="mt-2 text-xs text-slate-500">Total records parsed from uploaded CSV</p>
+      </div>
+
+      <!-- KPI 2: Clean Comment Count -->
+      <div class="rounded-2xl border border-teal-200/80 bg-white p-5 shadow-2xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-teal-700">Jumlah Data Bersih</span>
+          <span class="rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-teal-700">DENOMINATOR</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2.5">
+          <p id="kpiCleanCount" class="text-3xl font-extrabold tracking-tight text-teal-700">0</p>
+          <span id="kpiRetentionRate" class="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-700">0.0%</span>
+        </div>
+        <p class="mt-2 text-xs text-slate-500">Valid deduplicated comments analyzed</p>
+      </div>
+
+      <!-- KPI 3: Excluded Data Breakdown -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Excluded Data</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">HYGIENE</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <p id="kpiExcludedCount" class="text-3xl font-extrabold tracking-tight text-slate-900">0</p>
+          <span id="kpiExcludedFormula" class="font-mono text-[11px] text-slate-500">0 - 0 = 0</span>
+        </div>
+        <div class="mt-2 flex items-center gap-3 text-xs text-slate-600">
+          <span>Duplicates: <strong id="kpiDupCount" class="text-slate-900">0</strong></span>
+          <span class="text-slate-300">•</span>
+          <span>Empty/Null: <strong id="kpiEmptyCount" class="text-slate-900">0</strong></span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Active Sources & Net Sentiment -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Sources &amp; Mood</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">FACT</span>
+        </div>
+        <div class="mt-2 flex items-baseline justify-between gap-2">
+          <div>
+            <span id="kpiSourceCount" class="text-3xl font-extrabold tracking-tight text-slate-900">0</span>
+            <span class="text-xs font-medium text-slate-500 ml-1">platform(s)</span>
+          </div>
+          <div class="text-right">
+            <span id="kpiNetSentiment" class="rounded-lg bg-slate-100 px-2 py-1 font-mono text-xs font-bold text-slate-800">Net: 0.0</span>
+          </div>
+        </div>
+        <p id="kpiSourceNames" class="mt-2 truncate text-xs text-slate-500" title="">—</p>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 2. FIVE-CATEGORY SENTIMENT DISTRIBUTION WITH CHUBBY MOCHI MASCOTS   -->
+    <!-- =================================================================== -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-slate-900">5-Tier Audience Sentiment Distribution</h2>
+            <span class="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">FACT</span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-500">
+            Click any chubby mochi mascot card to filter the Comment Explorer below. Denominator: <strong id="sentimentDenominatorNote" class="text-slate-700">0 clean comments</strong> (sums to 100.0%).
+          </p>
+        </div>
+        <button id="clearSentimentCardFilterBtn" onclick="setSentimentFilter('ALL')" class="hidden rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+          Clear Sentiment Filter ✕
+        </button>
+      </div>
+
+      <!-- Stacked Horizontal Bar -->
+      <div class="mt-5">
+        <div id="sentimentStackedBar" class="flex h-4 w-full overflow-hidden rounded-full bg-slate-100 p-0.5 gap-0.5">
+          <!-- Segments injected dynamically -->
+        </div>
+      </div>
+
+      <!-- 5-Card Chubby Mascot Strip -->
+      <div id="mascotSentimentGrid" class="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+        <!-- 5 Mascot Cards injected dynamically -->
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 3. SENTIMENT & TOP TOPICS PER SOURCE (ANALISIS PER SUMBER)          -->
+    <!-- =================================================================== -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-slate-900">Sentiment &amp; Top Topics per Source (Analisis per Sumber)</h2>
+            <span class="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">FACT + TF-IDF</span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-500">
+            Platform segmentation showing within-source 5-tier sentiment percentages and top recurring keyword clusters.
+          </p>
+        </div>
+      </div>
+
+      <div id="perSourceGrid" class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <!-- Platform cards injected dynamically -->
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 4. TOP 3 ACTIONABLE AUDIENCE INSIGHTS                               -->
+    <!-- =================================================================== -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-slate-900">Top 3 Actionable Audience Insights</h2>
+            <span class="rounded bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800 border border-amber-200">INTERPRETATION + EVIDENCE</span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-500">
+            Prioritized by actionable signals (unanswered questions, pain points, requests &amp; high-engagement discussions) — never stop-words.
+          </p>
+        </div>
+      </div>
+
+      <div id="topInsightsGrid" class="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <!-- Top 3 Insight Cards injected dynamically -->
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 5. NEXT CONTENT RECOMMENDATIONS (1 PRIMARY + 2 ALTERNATIVES)        -->
+    <!-- =================================================================== -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-slate-900">What Content Should We Create Next?</h2>
+            <span class="rounded bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 border border-indigo-200">RECOMMENDATION</span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-500">
+            Ranked by audience request volume, unanswered question count, sentiment intensity, and platform dynamics.
+          </p>
+        </div>
+      </div>
+
+      <div id="recommendationsGrid" class="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <!-- 1 Primary + 2 Alternative Recommendation Cards injected dynamically -->
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 6. INTERACTIVE COMMENT EXPLORER (SEARCH, MULTI-FILTER & TRACE)      -->
+    <!-- =================================================================== -->
+    <section id="commentExplorerSection" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-slate-900">Anonymized Comment Explorer</h2>
+            <span id="explorerCountBadge" class="rounded-full bg-indigo-50 px-3 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200/80">
+              Showing 0 of 0 clean comments
+            </span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-500">
+            All usernames are masked as <code class="font-mono text-slate-700">User #XXXX</code> and inline <code class="font-mono text-slate-700">@handles</code> / URLs are scrubbed.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="resetAllExplorerFilters()" class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
+            Reset Filters
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Insight / Recommendation Trace Pill -->
+      <div id="activeTraceBanner" class="mt-4 hidden items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5">
+        <div class="flex items-center gap-2 text-xs text-indigo-900">
+          <span class="rounded bg-indigo-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">TRACE ACTIVE</span>
+          <span id="activeTraceLabel" class="font-semibold">Filtering to traced comments</span>
+        </div>
+        <button onclick="clearTraceFilter()" class="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+          Clear Trace ✕
+        </button>
+      </div>
+
+      <!-- Multi-Filter & Search Controls -->
+      <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <!-- Real-time Search -->
+        <div class="lg:col-span-2">
+          <label for="explorerSearchInput" class="sr-only">Search comments</label>
+          <div class="relative">
+            <svg class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              id="explorerSearchInput"
+              type="text"
+              placeholder="Search keywords, questions, or User #ID..."
+              oninput="handleExplorerFilterChange()"
+              class="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+        </div>
+
+        <!-- 5-Category Sentiment Dropdown -->
+        <div>
+          <select id="explorerSentimentSelect" onchange="handleExplorerFilterChange()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none">
+            <option value="ALL">All Sentiments (5 Tiers)</option>
+            <option value="very_positive">Very Positive (Sangat Positif)</option>
+            <option value="positive">Positive (Positif)</option>
+            <option value="neutral">Neutral (Netral)</option>
+            <option value="negative">Negative (Negatif)</option>
+            <option value="very_negative">Very Negative (Sangat Negatif)</option>
+          </select>
+        </div>
+
+        <!-- Topic Dropdown -->
+        <div>
+          <select id="explorerTopicSelect" onchange="handleExplorerFilterChange()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none">
+            <option value="ALL">All Topics</option>
+          </select>
+        </div>
+
+        <!-- Source + Sort Dropdown -->
+        <div class="flex gap-2">
+          <select id="explorerSourceSelect" onchange="handleExplorerFilterChange()" class="w-1/2 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none">
+            <option value="ALL">All Sources</option>
+          </select>
+          <select id="explorerSortSelect" onchange="handleExplorerFilterChange()" class="w-1/2 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none">
+            <option value="default">Original Order</option>
+            <option value="likes_desc">Most Liked</option>
+            <option value="score_desc">Most Positive</option>
+            <option value="score_asc">Most Critical</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Comments Table / Feed -->
+      <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+          <thead class="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th class="px-4 py-3 whitespace-nowrap">Anon ID &amp; Source</th>
+              <th class="px-4 py-3 whitespace-nowrap">5-Tier Sentiment</th>
+              <th class="px-4 py-3 whitespace-nowrap">Topic &amp; Signals</th>
+              <th class="px-4 py-3 w-full">Anonymized Verbatim Comment</th>
+              <th class="px-4 py-3 whitespace-nowrap text-right">Engagement</th>
+            </tr>
+          </thead>
+          <tbody id="explorerTableBody" class="divide-y divide-slate-100 bg-white">
+            <!-- Rows rendered dynamically -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination Footer -->
+      <div id="explorerPagination" class="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+        <div id="paginationInfo">Page 1 of 1</div>
+        <div class="flex items-center gap-2">
+          <button id="prevPageBtn" onclick="changeExplorerPage(-1)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
+            ← Previous
+          </button>
+          <button id="nextPageBtn" onclick="changeExplorerPage(1)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
+            Next →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 7. BUILT-IN VERIFICATION & QA SELF-CHECK PANEL                      -->
+    <!-- =================================================================== -->
+    <section class="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+      <button
+        type="button"
+        onclick="toggleQaPanel()"
+        class="flex w-full items-center justify-between bg-slate-50/80 px-5 py-3.5 text-left hover:bg-slate-100/70 transition"
+      >
+        <div class="flex items-center gap-2.5">
+          <span id="qaOverallBadge" class="rounded-md bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800">5/5 PASS</span>
+          <span class="text-sm font-bold text-slate-900">Data &amp; Logic Verification (QA Self-Check Audit)</span>
+        </div>
+        <span id="qaChevron" class="text-xs font-semibold text-slate-500">Show Details ▼</span>
+      </button>
+
+      <div id="qaPanelBody" class="hidden border-t border-slate-200 p-5">
+        <p class="text-xs text-slate-500 mb-4">
+          Automated runtime assertions verifying mathematical denominator integrity, filter consistency, PII anonymization, and export readiness on the active dataset.
+        </p>
+        <div id="qaChecksList" class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <!-- QA check cards injected dynamically -->
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT ENGINE: RFC-4180 PARSER, BILINGUAL NLP, SVG MASCOTS & QA   -->
+  <!-- ===================================================================== -->
+  <script>
+    'use strict';
+
+    /* =========================================================================
+       1. SENTIMENT TIER DEFINITIONS & CUSTOM CHUBBY MOCHI INLINE SVG MASCOTS
+       ========================================================================= */
+    const SENTIMENT_TIERS = [
+      {
+        key: 'very_positive',
+        label: 'Very Positive',
+        labelId: 'Sangat Positif',
+        mood: 'Hyped, loving it & super supportive',
+        hex: '#0D9488',
+        bgLight: 'bg-teal-50',
+        borderLight: 'border-teal-200',
+        textDark: 'text-teal-800',
+        badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+        weight: 2
+      },
+      {
+        key: 'positive',
+        label: 'Positive',
+        labelId: 'Positif',
+        mood: 'Appreciative, satisfied & encouraging',
+        hex: '#34D399',
+        bgLight: 'bg-emerald-50',
+        borderLight: 'border-emerald-200',
+        textDark: 'text-emerald-800',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        weight: 1
+      },
+      {
+        key: 'neutral',
+        label: 'Neutral',
+        labelId: 'Netral',
+        mood: 'Informative, casual & matter-of-fact',
+        hex: '#94A3B8',
+        bgLight: 'bg-slate-100',
+        borderLight: 'border-slate-200',
+        textDark: 'text-slate-700',
+        badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+        weight: 0
+      },
+      {
+        key: 'negative',
+        label: 'Negative',
+        labelId: 'Negatif',
+        mood: 'Confused, disappointed or critical',
+        hex: '#F59E0B',
+        bgLight: 'bg-amber-50',
+        borderLight: 'border-amber-200',
+        textDark: 'text-amber-800',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        weight: -1
+      },
+      {
+        key: 'very_negative',
+        label: 'Very Negative',
+        labelId: 'Sangat Negatif',
+        mood: 'Frustrated, angry or strongly dissatisfied',
+        hex: '#EF4444',
+        bgLight: 'bg-rose-50',
+        borderLight: 'border-rose-200',
+        textDark: 'text-rose-800',
+        badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+        weight: -2
+      }
+    ];
+
+    const TIER_MAP = Object.fromEntries(SENTIMENT_TIERS.map(t => [t.key, t]));
+
+    /**
+     * Generates a custom, cute, chubby mochi/blob inline SVG character for each sentiment tier.
+     * Supports both full card size (e.g. 64px) and compact inline badge size (e.g. 22px).
+     */
+    function getMochiMascotSVG(tierKey, size = 64) {
+      const s = size;
+      switch (tierKey) {
+        case 'very_positive':
+          // Ecstatic chubby mochi with sparkling star eyes, big beaming smile, raised stubby arms & rosy cheeks
+          return `
+            <svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <!-- Soft aura -->
+              <circle cx="40" cy="43" r="32" fill="#CCFBF1" opacity="0.65"/>
+              <!-- Raised celebratory stubby arms -->
+              <path d="M17 38C10 31 11 23 17 24C21 25 23 32 23 36" fill="#0D9488"/>
+              <path d="M63 38C70 31 69 23 63 24C59 25 57 32 57 36" fill="#0D9488"/>
+              <!-- Chubby squishy mochi body -->
+              <path d="M40 16C57 16 66 28 66 45C66 60 55 67 40 67C25 67 14 60 14 45C14 28 23 16 40 16Z" fill="#14B8A6" stroke="#0F766E" stroke-width="2.2"/>
+              <!-- Belly highlight -->
+              <ellipse cx="40" cy="52" rx="16" ry="10" fill="#5EEAD4" opacity="0.45"/>
+              <!-- Rosy cheeks -->
+              <ellipse cx="24" cy="46" rx="4.5" ry="2.8" fill="#FB7185" opacity="0.8"/>
+              <ellipse cx="56" cy="46" rx="4.5" ry="2.8" fill="#FB7185" opacity="0.8"/>
+              <!-- Sparkling star eyes -->
+              <polygon points="30,33 31.8,37 36,37.4 32.8,40.2 33.8,44.2 30,42 26.2,44.2 27.2,40.2 24,37.4 28.2,37" fill="#FEF08A" stroke="#0F766E" stroke-width="1"/>
+              <polygon points="50,33 51.8,37 56,37.4 52.8,40.2 53.8,44.2 50,42 46.2,44.2 47.2,40.2 44,37.4 48.2,37" fill="#FEF08A" stroke="#0F766E" stroke-width="1"/>
+              <!-- Big beaming open smile -->
+              <path d="M32 47C34 55 46 55 48 47Z" fill="#FFF" stroke="#0F766E" stroke-width="1.8" stroke-linejoin="round"/>
+              <!-- Floating sparkles -->
+              <circle cx="14" cy="17" r="2" fill="#0D9488"/>
+              <circle cx="67" cy="16" r="2.2" fill="#0D9488"/>
+            </svg>`;
+
+        case 'positive':
+          // Warm cheerful chubby mochi with happy curved ^ ^ eyes, gentle smile, stubby arms & rosy cheeks
+          return `
+            <svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="40" cy="43" r="31" fill="#D1FAE5" opacity="0.7"/>
+              <!-- Stubby happy arms -->
+              <ellipse cx="15" cy="46" rx="5.5" ry="4" transform="rotate(-20 15 46)" fill="#10B981" stroke="#047857" stroke-width="1.8"/>
+              <ellipse cx="65" cy="46" rx="5.5" ry="4" transform="rotate(20 65 46)" fill="#10B981" stroke="#047857" stroke-width="1.8"/>
+              <!-- Chubby mochi body -->
+              <path d="M40 17C57 17 65 29 65 45C65 60 54 67 40 67C26 67 15 60 15 45C15 29 23 17 40 17Z" fill="#34D399" stroke="#059669" stroke-width="2.2"/>
+              <ellipse cx="40" cy="52" rx="15" ry="9" fill="#A7F3D0" opacity="0.55"/>
+              <!-- Rosy cheeks -->
+              <ellipse cx="24" cy="45" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.85"/>
+              <ellipse cx="56" cy="45" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.85"/>
+              <!-- Happy curved ^ ^ eyes -->
+              <path d="M26 39C27.5 35 32.5 35 34 39" stroke="#064E3B" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M46 39C47.5 35 52.5 35 54 39" stroke="#064E3B" stroke-width="2.6" stroke-linecap="round"/>
+              <!-- Gentle smile -->
+              <path d="M34 46C36.5 50.5 43.5 50.5 46 46" stroke="#064E3B" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>`;
+
+        case 'neutral':
+          // Calm chill chubby mochi with dot eyes, flat straight mouth & relaxed arms
+          return `
+            <svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="40" cy="43" r="31" fill="#E2E8F0" opacity="0.75"/>
+              <!-- Relaxed stubby arms -->
+              <ellipse cx="15" cy="48" rx="5" ry="3.8" fill="#94A3B8" stroke="#475569" stroke-width="1.8"/>
+              <ellipse cx="65" cy="48" rx="5" ry="3.8" fill="#94A3B8" stroke="#475569" stroke-width="1.8"/>
+              <!-- Chubby mochi body -->
+              <path d="M40 18C57 18 65 30 65 46C65 60 54 67 40 67C26 67 15 60 15 46C15 30 23 18 40 18Z" fill="#CBD5E1" stroke="#64748B" stroke-width="2.2"/>
+              <ellipse cx="40" cy="52" rx="15" ry="9" fill="#F1F5F9" opacity="0.6"/>
+              <!-- Subtle cheeks -->
+              <ellipse cx="25" cy="45" rx="3.8" ry="2.2" fill="#94A3B8" opacity="0.5"/>
+              <ellipse cx="55" cy="45" rx="3.8" ry="2.2" fill="#94A3B8" opacity="0.5"/>
+              <!-- Calm dot eyes -->
+              <circle cx="30" cy="39" r="2.7" fill="#1E293B"/>
+              <circle cx="50" cy="39" r="2.7" fill="#1E293B"/>
+              <!-- Flat straight mouth -->
+              <line x1="35" y1="47" x2="45" y2="47" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>`;
+
+        case 'negative':
+          // Frowning slightly stressed chubby mascot with furrowed brows, downturned mouth & tiny sweat drop
+          return `
+            <svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="40" cy="43" r="31" fill="#FEF3C7" opacity="0.8"/>
+              <!-- Drooping stubby arms -->
+              <ellipse cx="15" cy="50" rx="5" ry="3.8" transform="rotate(22 15 50)" fill="#F59E0B" stroke="#B45309" stroke-width="1.8"/>
+              <ellipse cx="65" cy="50" rx="5" ry="3.8" transform="rotate(-22 65 50)" fill="#F59E0B" stroke="#B45309" stroke-width="1.8"/>
+              <!-- Chubby mochi body -->
+              <path d="M40 18C57 18 65 30 65 46C65 60 54 67 40 67C26 67 15 60 15 46C15 30 23 18 40 18Z" fill="#FBBF24" stroke="#D97706" stroke-width="2.2"/>
+              <ellipse cx="40" cy="53" rx="15" ry="8.5" fill="#FDE68A" opacity="0.55"/>
+              <!-- Furrowed brows -->
+              <line x1="25" y1="33" x2="33" y2="36" stroke="#78350F" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="55" y1="33" x2="47" y2="36" stroke="#78350F" stroke-width="2.2" stroke-linecap="round"/>
+              <!-- Worried eyes -->
+              <circle cx="30" cy="40" r="2.6" fill="#451A03"/>
+              <circle cx="50" cy="40" r="2.6" fill="#451A03"/>
+              <!-- Downturned frown -->
+              <path d="M34 50C36.5 46.5 43.5 46.5 46 50" stroke="#451A03" stroke-width="2.3" stroke-linecap="round"/>
+              <!-- Tiny sweat drop -->
+              <path d="M60 25C60 25 63.5 29.5 63.5 31.8C63.5 33.7 61.9 35.2 60 35.2C58.1 35.2 56.5 33.7 56.5 31.8C56.5 29.5 60 25 60 25Z" fill="#38BDF8" stroke="#0284C7" stroke-width="1.2"/>
+            </svg>`;
+
+        case 'very_negative':
+        default:
+          // Overwhelmed/upset chubby mascot with fiery/teary eyes, jagged frown & mini steam puffs
+          return `
+            <svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="40" cy="43" r="31" fill="#FEE2E2" opacity="0.85"/>
+              <!-- Tense stubby arms -->
+              <ellipse cx="15" cy="44" rx="5.2" ry="3.8" transform="rotate(-25 15 44)" fill="#EF4444" stroke="#991B1B" stroke-width="1.8"/>
+              <ellipse cx="65" cy="44" rx="5.2" ry="3.8" transform="rotate(25 65 44)" fill="#EF4444" stroke="#991B1B" stroke-width="1.8"/>
+              <!-- Chubby mochi body -->
+              <path d="M40 18C57 18 65 30 65 46C65 60 54 67 40 67C26 67 15 60 15 46C15 30 23 18 40 18Z" fill="#F87171" stroke="#DC2626" stroke-width="2.2"/>
+              <ellipse cx="40" cy="53" rx="15" ry="8.5" fill="#FECACA" opacity="0.45"/>
+              <!-- Mini steam puffs -->
+              <circle cx="17" cy="21" r="3.2" fill="#FCA5A5" stroke="#DC2626" stroke-width="1.2"/>
+              <circle cx="63" cy="21" r="3.2" fill="#FCA5A5" stroke="#DC2626" stroke-width="1.2"/>
+              <!-- Steep angry/upset brows -->
+              <line x1="24" y1="32" x2="34" y2="37" stroke="#7F1D1D" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="56" y1="32" x2="46" y2="37" stroke="#7F1D1D" stroke-width="2.5" stroke-linecap="round"/>
+              <!-- Fiery/teary eyes -->
+              <circle cx="30" cy="41" r="2.8" fill="#450A0A"/>
+              <circle cx="50" cy="41" r="2.8" fill="#450A0A"/>
+              <path d="M27 44L25 48" stroke="#BAE6FD" stroke-width="2" stroke-linecap="round"/>
+              <path d="M53 44L55 48" stroke="#BAE6FD" stroke-width="2" stroke-linecap="round"/>
+              <!-- Jagged upset frown -->
+              <path d="M32 51L36 48L40 51L44 48L48 51" stroke="#450A0A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>`;
+      }
+    }
+
+    /* =========================================================================
+       2. GLOBAL APPLICATION STATE
+       ========================================================================= */
+    const APP_STATE = {
+      fileName: '',
+      headers: [],
+      rawRows: [],
+      mapping: {
+        text: '',
+        source: '',
+        likes: '',
+        author: '',
+        date: ''
+      },
+      stats: {
+        rawCount: 0,
+        cleanCount: 0,
+        duplicateCount: 0,
+        emptyCount: 0,
+        retentionPct: 0,
+        netSentimentScore: 0,
+        dominantLanguage: 'ID/EN'
+      },
+      cleanComments: [],
+      sentimentSummary: [],
+      sourceSummary: [],
+      topics: [],
+      insights: [],
+      recommendations: [],
+      filters: {
+        search: '',
+        sentiment: 'ALL',
+        topic: 'ALL',
+        source: 'ALL',
+        sort: 'default',
+        traceIds: null,
+        traceLabel: ''
+      },
+      pagination: {
+        page: 1,
+        perPage: 25
+      },
+      qaResults: []
+    };
+
+    /* =========================================================================
+       3. RFC-4180 COMPLIANT CSV PARSER & SCHEMA AUTO-DETECTION
+       ========================================================================= */
+    function parseCSV(csvText) {
+      // Strip UTF-8 BOM if present
+      let text = csvText.replace(/^\uFEFF/, '');
+      const rows = [];
+      let currentRow = [];
+      let currentField = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            currentField += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            currentField += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            currentRow.push(currentField);
+            currentField = '';
+          } else if (ch === '\r' && next === '\n') {
+            currentRow.push(currentField);
+            rows.push(currentRow);
+            currentRow = [];
+            currentField = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            currentRow.push(currentField);
+            rows.push(currentRow);
+            currentRow = [];
+            currentField = '';
+          } else {
+            currentField += ch;
+          }
+        }
+      }
+
+      if (currentField.length > 0 || currentRow.length > 0) {
+        currentRow.push(currentField);
+        rows.push(currentRow);
+      }
+
+      // Filter completely empty trailing newline rows
+      const nonEmptyRows = rows.filter(r => r.some(cell => cell.trim() !== ''));
+      if (nonEmptyRows.length === 0) return { headers: [], records: [] };
+
+      const rawHeaders = nonEmptyRows[0].map((h, idx) => h.trim() || `column_${idx + 1}`);
+      const records = [];
+
+      for (let r = 1; r < nonEmptyRows.length; r++) {
+        const rowArr = nonEmptyRows[r];
+        const obj = {};
+        rawHeaders.forEach((h, idx) => {
+          obj[h] = rowArr[idx] !== undefined ? rowArr[idx] : '';
+        });
+        records.push(obj);
+      }
+
+      return { headers: rawHeaders, records };
+    }
+
+    function autoDetectSchema(headers) {
+      const lowerMap = headers.map(h => ({ orig: h, low: h.toLowerCase().trim() }));
+
+      const findMatch = (candidates) => {
+        for (const cand of candidates) {
+          const exact = lowerMap.find(h => h.low === cand);
+          if (exact) return exact.orig;
+        }
+        for (const cand of candidates) {
+          const partial = lowerMap.find(h => h.low.includes(cand));
+          if (partial) return partial.orig;
+        }
+        return '';
+      };
+
+      const textCol = findMatch(['text', 'comment', 'comment_text', 'body', 'content', 'message', 'komentar', 'ulasan', 'caption']);
+      const sourceCol = findMatch(['source', 'platform', 'channel', 'videoweburl', 'submittedvideourl', 'url', 'input', 'network']);
+      const likesCol = findMatch(['diggcount', 'likes', 'likecount', 'like_count', 'engagement', 'score', 'upvotes', 'hearts']);
+      const authorCol = findMatch(['uniqueid', 'author', 'username', 'authordisplayname', 'user', 'author_name', 'handle', 'nickname']);
+      const dateCol = findMatch(['createtimeiso', 'createtime', 'date', 'timestamp', 'publishedat', 'created_at', 'time']);
+
+      // Fallback if text column wasn't named standardly: pick column with longest average string length
+      let resolvedText = textCol;
+      if (!resolvedText && headers.length > 0 && APP_STATE.rawRows.length > 0) {
+        let bestCol = headers[0];
+        let bestAvg = -1;
+        headers.forEach(h => {
+          const sample = APP_STATE.rawRows.slice(0, 30);
+          const avg = sample.reduce((acc, r) => acc + String(r[h] || '').length, 0) / Math.max(1, sample.length);
+          if (avg > bestAvg && !h.toLowerCase().includes('url') && !h.toLowerCase().includes('id')) {
+            bestAvg = avg;
+            bestCol = h;
+          }
+        });
+        resolvedText = bestCol;
+      }
+
+      return {
+        text: resolvedText,
+        source: sourceCol,
+        likes: likesCol,
+        author: authorCol,
+        date: dateCol
+      };
+    }
+
+    function inferPlatformFromRow(row, sourceCol, headers) {
+      const lowerHeaders = headers.map(h => h.toLowerCase());
+      const hasApifyTikTokSignature =
+        lowerHeaders.includes('diggcount') &&
+        (lowerHeaders.includes('cid') || lowerHeaders.includes('uniqueid') || lowerHeaders.includes('videoweburl'));
+
+      const rawVal = sourceCol ? String(row[sourceCol] || '').trim() : '';
+      const lowVal = rawVal.toLowerCase();
+
+      if (lowVal) {
+        if (lowVal.includes('tiktok.com') || lowVal === 'tiktok' || lowVal === 'tt') return 'TikTok';
+        if (lowVal.includes('youtube.com') || lowVal.includes('youtu.be') || lowVal === 'youtube' || lowVal === 'yt') return 'YouTube';
+        if (lowVal.includes('instagram.com') || lowVal === 'instagram' || lowVal === 'ig') return 'Instagram';
+        if (lowVal.includes('twitter.com') || lowVal.includes('x.com') || lowVal === 'twitter' || lowVal === 'x') return 'X / Twitter';
+        if (lowVal.includes('facebook.com') || lowVal.includes('fb.com') || lowVal === 'facebook') return 'Facebook';
+        if (lowVal.includes('threads.net') || lowVal === 'threads') return 'Threads';
+        if (!lowVal.startsWith('http')) {
+          return rawVal.charAt(0).toUpperCase() + rawVal.slice(1);
+        }
+      }
+
+      // Scan any URL-like column if sourceCol was empty
+      for (const h of headers) {
+        const val = String(row[h] || '').toLowerCase();
+        if (val.includes('tiktok.com')) return 'TikTok';
+        if (val.includes('youtube.com') || val.includes('youtu.be')) return 'YouTube';
+        if (val.includes('instagram.com')) return 'Instagram';
+        if (val.includes('twitter.com') || val.includes('x.com')) return 'X / Twitter';
+      }
+
+      if (hasApifyTikTokSignature) return 'TikTok';
+      return 'Unknown Source';
+    }
+
+    /* =========================================================================
+       4. BILINGUAL (BAHASA INDONESIA + ENGLISH) LEXICON & TOPIC NLP ENGINE
+       ========================================================================= */
+    const LEXICON = {
+      // Strong Positive (+2.0)
+      strongPos: new Set([
+        'keren', 'mantap', 'mantul', 'gokil', 'luarbiasa', 'terbaik', 'juara', 'sukses', 'bangga',
+        'semangat', 'inspiratif', 'menginspirasi', 'bermanfaat', 'terimakasih', 'makasih', 'alhamdulillah',
+        'salut', 'kagum', 'top', 'hebat', 'bagusbanget', 'kerenbanget', 'mantapjiwa', 'love', 'amazing',
+        'awesome', 'incredible', 'brilliant', 'fantastic', 'excellent', 'outstanding', 'masterpiece',
+        'helpful', 'inspiring', 'best', 'goat', 'legend', 'appreciate', 'grateful', 'congrats', 'congratulations'
+      ]),
+      // Moderate Positive (+1.1)
+      pos: new Set([
+        'bagus', 'baik', 'suka', 'senang', 'setuju', 'cocok', 'rapi', 'bersih', 'nyaman', 'aman',
+        'lancar', 'cepat', 'mudah', 'jelas', 'informatif', 'edukatif', 'solusi', 'solutif', 'dukung',
+        'mendukung', 'maju', 'berkembang', 'kerenn', 'sip', 'oke', 'ok', 'mantapp', 'asik', 'asyik',
+        'seru', 'indah', 'cantik', 'cakep', 'valid', 'bener', 'benar', 'tepat', 'worth', 'worthit',
+        'good', 'great', 'nice', 'cool', 'clear', 'useful', 'interesting', 'agree', 'support', 'clean',
+        'smooth', 'fast', 'easy', 'happy', 'glad', 'thanks', 'thank', 'ty', 'thx', 'smart', 'solid'
+      ]),
+      // Moderate Negative (-1.1)
+      neg: new Set([
+        'kurang', 'susah', 'sulit', 'ribet', 'bingung', 'lama', 'lambat', 'telat', 'terlambat', 'macet',
+        'antri', 'antre', 'mahal', 'boros', 'sepi', 'bosan', 'membosankan', 'kecewa', 'sayang', 'padahal',
+        'kendala', 'masalah', 'error', 'eror', 'bug', 'lemot', 'lag', 'buram', 'pecah', 'kecil', 'sempit',
+        'panas', 'bising', 'berisik', 'kotor', 'bau', 'cape', 'capek', 'lelah', 'pusing', 'rugi', 'salah',
+        'keliru', 'janggal', 'aneh', 'takut', 'khawatir', 'ragu', 'rawan', 'bahaya', 'mending', 'kritik',
+        'bad', 'poor', 'slow', 'hard', 'difficult', 'confusing', 'confused', 'expensive', 'boring', 'late',
+        'issue', 'problem', 'laggy', 'broken', 'wrong', 'weak', 'missing', 'disappointed', 'sad', 'pain'
+      ]),
+      // Strong Negative (-2.1)
+      strongNeg: new Set([
+        'parah', 'hancur', 'rusak', 'gagal', 'buruk', 'jelek', 'ancur', 'benci', 'muak', 'kesal', 'kesel',
+        'marah', 'emosi', 'kecewabanget', 'parahbanget', 'musibah', 'bencana', 'korup', 'korupsi', 'bohong',
+        'penipu', 'tipu', 'hoax', 'hoaks', 'sampah', 'bobrok', 'zalim', 'dzalim', 'nyusahin', 'menyusahkan',
+        'merugikan', 'bahayabanget', 'fatal', 'kacau', 'chaos', 'stres', 'stress', 'frustasi', 'frustrasi',
+        'terrible', 'horrible', 'awful', 'worst', 'trash', 'garbage', 'scam', 'fake', 'lie', 'lies', 'hate',
+        'angry', 'furious', 'frustrated', 'useless', 'pathetic', 'disaster', 'broken', 'unacceptable', 'ridiculous'
+      ])
+    };
+
+    const NEGATORS = new Set([
+      'tidak', 'tak', 'gak', 'ga', 'gk', 'nggak', 'ngga', 'enggak', 'bukan', 'bkn', 'belum', 'blm',
+      'jangan', 'jgn', 'tanpa', 'kurang', 'no', 'not', 'never', "don't", 'dont', "doesn't", 'doesnt',
+      "didn't", 'didnt', "isn't", 'isnt', "aren't", 'arent', "can't", 'cant', 'cannot', 'without'
+    ]);
+
+    const INTENSIFIERS = new Set([
+      'sangat', 'banget', 'bgt', 'bngt', 'amat', 'sekali', 'super', 'terlalu', 'beneran', 'sungguh',
+      'parah', 'poll', 'pol', 'abis', 'very', 'really', 'so', 'extremely', 'super', 'totally', 'too', 'much'
+    ]);
+
+    const EMOJI_SCORES = [
+      { re: /[🔥❤️♥️💖💕😍🤩🥳👏🙌💯✨🌟🎉🏆💪👍]/gu, score: 1.4 },
+      { re: /[😊🙂😄😁😆☺️👌🤝🙏]/gu, score: 0.9 },
+      { re: /[😢😭😡🤬😤💔👎🤮🤢😱😰😞😔😩😫]/gu, score: -1.5 },
+      { re: /[😕😟🙁☹️😒🙄😬😓]/gu, score: -0.9 }
+    ];
+
+    const STOP_WORDS = new Set([
+      // Indonesian stop-words & filler slang
+      'yang', 'dan', 'di', 'ke', 'dari', 'ini', 'itu', 'dengan', 'untuk', 'pada', 'adalah', 'sebagai',
+      'dalam', 'tidak', 'akan', 'juga', 'atau', 'ada', 'mereka', 'sudah', 'saya', 'aku', 'kamu', 'dia',
+      'kita', 'kami', 'kalian', 'nya', 'yg', 'dg', 'dgn', 'utk', 'krn', 'karena', 'kalau', 'kalo', 'kl',
+      'bisa', 'dapat', 'jadi', 'aja', 'saja', 'kok', 'sih', 'deh', 'dong', 'nih', 'tuh', 'mah', 'kan',
+      'ya', 'iya', 'gak', 'ga', 'gk', 'nggak', 'ngga', 'enggak', 'udah', 'udh', 'sdh', 'blm', 'belum',
+      'lagi', 'lg', 'masih', 'msh', 'buat', 'sama', 'sm', 'tp', 'tapi', 'tetapi', 'namun', 'biar', 'agar',
+      'supaya', 'pas', 'saat', 'waktu', 'hari', 'ini', 'itu', 'gitu', 'gini', 'begitu', 'begini', 'apa',
+      'siapa', 'mana', 'dimana', 'kapan', 'kenapa', 'mengapa', 'gimana', 'bagaimana', 'berapa', 'semua',
+      'banyak', 'sedikit', 'lebih', 'paling', 'sangat', 'banget', 'bgt', 'sekali', 'min', 'admin', 'kak',
+      'bang', 'bro', 'sis', 'mas', 'mbak', 'pak', 'bu', 'om', 'tante', 'guys', 'gaes', 'wkwk', 'wkwkwk',
+      'haha', 'hahaha', 'hehe', 'hihi', 'wk', 'amp', 'quot', 'user', 'anon', 'video', 'konten', 'content',
+      // English stop-words
+      'the', 'and', 'to', 'of', 'a', 'in', 'is', 'it', 'you', 'that', 'he', 'was', 'for', 'on', 'are',
+      'with', 'as', 'i', 'his', 'they', 'be', 'at', 'one', 'have', 'this', 'from', 'or', 'had', 'by',
+      'but', 'some', 'what', 'there', 'we', 'can', 'out', 'other', 'were', 'all', 'your', 'when', 'up',
+      'use', 'how', 'said', 'an', 'each', 'she', 'which', 'do', 'their', 'time', 'if', 'will', 'way',
+      'about', 'many', 'then', 'them', 'would', 'like', 'so', 'these', 'her', 'long', 'make', 'thing',
+      'see', 'him', 'two', 'has', 'look', 'more', 'day', 'could', 'go', 'come', 'did', 'my', 'no', 'most',
+      'who', 'over', 'know', 'than', 'call', 'first', 'people', 'may', 'down', 'side', 'been', 'now', 'find',
+      'just', 'get', 'got', 'im', 'ive', 'dont', 'cant', 'its', 'very', 'really', 'also', 'even', 'much'
+    ]);
+
+    function anonymizeCommentText(rawText) {
+      if (!rawText) return '';
+      // Replace @handles with [User] and strip raw URLs so zero raw identifiers leak
+      return rawText
+        .replace(/(^|[\s([{"'])@[a-zA-Z0-9._-]+/g, '$1[User]')
+        .replace(/https?:\/\/[^\s)]+/gi, '[Link]')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function normalizeRepeatedChars(word) {
+      // Collapse 3+ repeated letters (e.g., "kereeeen" -> "keren", "paraaah" -> "parah")
+      return word.replace(/([a-z])\1{2,}/g, '$1');
+    }
+
+    function analyzeSentiment(text) {
+      let score = 0;
+
+      // Emoji scoring
+      for (const item of EMOJI_SCORES) {
+        const matches = text.match(item.re);
+        if (matches) {
+          score += Math.min(3, matches.length) * item.score;
+        }
+      }
+
+      // Exclamation emphasis
+      const exclamations = (text.match(/!/g) || []).length;
+
+      // Tokenize alphanumeric words
+      const rawTokens = text
+        .toLowerCase()
+        .replace(/[^a-z0-9\s'-]/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean);
+
+      for (let i = 0; i < rawTokens.length; i++) {
+        const tok = rawTokens[i];
+        const norm = normalizeRepeatedChars(tok);
+        const prev1 = i > 0 ? normalizeRepeatedChars(rawTokens[i - 1]) : '';
+        const prev2 = i > 1 ? normalizeRepeatedChars(rawTokens[i - 2]) : '';
+        const next1 = i + 1 < rawTokens.length ? normalizeRepeatedChars(rawTokens[i + 1]) : '';
+
+        let wordVal = 0;
+        if (LEXICON.strongPos.has(tok) || LEXICON.strongPos.has(norm)) wordVal = 2.0;
+        else if (LEXICON.pos.has(tok) || LEXICON.pos.has(norm)) wordVal = 1.1;
+        else if (LEXICON.strongNeg.has(tok) || LEXICON.strongNeg.has(norm)) wordVal = -2.1;
+        else if (LEXICON.neg.has(tok) || LEXICON.neg.has(norm)) wordVal = -1.1;
+
+        if (wordVal !== 0) {
+          // Check negation window (1-2 tokens before)
+          const isNegated = NEGATORS.has(prev1) || NEGATORS.has(prev2);
+          if (isNegated) {
+            // Flip polarity with slight attenuation
+            wordVal = -wordVal * 0.85;
+          }
+          // Check intensifier before or after (e.g. "keren banget", "very good")
+          if (INTENSIFIERS.has(prev1) || INTENSIFIERS.has(next1)) {
+            wordVal *= 1.35;
+          }
+          score += wordVal;
+        }
+      }
+
+      // Mild amplification if strong sentiment + multiple exclamation marks
+      if (Math.abs(score) > 0.8 && exclamations >= 2) {
+        score *= 1.15;
+      }
+
+      let tier = 'neutral';
+      if (score >= 2.2) tier = 'very_positive';
+      else if (score >= 0.65) tier = 'positive';
+      else if (score <= -2.2) tier = 'very_negative';
+      else if (score <= -0.65) tier = 'negative';
+
+      return { score: Number(score.toFixed(2)), tier };
+    }
+
+    function detectActionableSignals(text) {
+      const low = text.toLowerCase();
+      const signals = [];
+
+      // Question detection (ID + EN)
+      const isQuestion =
+        text.includes('?') ||
+        /\b(gimana|bagaimana|kapan|dimana|di mana|berapa|kenapa|mengapa|apakah|apa sih|ada yang tau|ada yg tau|caranya|cara nya|how to|how do|when will|where is|what is|why does|anyone know|can someone)\b/i.test(low);
+      if (isQuestion) signals.push('Question');
+
+      // Request / Suggestion detection (ID + EN)
+      const isRequest =
+        /\b(tolong|mohon|request|req|coba|bikinin|buatin|buatkan|bahas|lanjut|part 2|part ii|next|spill|tutorial|rekomendasi|saran|usulan|semoga|harap|please|pls|plz|should make|make a video|do a video|cover|explain|review)\b/i.test(low);
+      if (isRequest) signals.push('Request');
+
+      // Pain Point / Friction detection (ID + EN)
+      const isPainPoint =
+        /\b(masalah|kendala|susah|sulit|ribet|macet|antri|antre|lama|mahal|error|eror|bug|lemot|rusak|parah|bahaya|rawan|kecewa|cape|capek|nyusahin|issue|problem|broken|slow|expensive|stuck|annoying|frustrating|fix)\b/i.test(low);
+      if (isPainPoint) signals.push('Pain Point');
+
+      // Praise / Endorsement
+      const isPraise =
+        /\b(keren|mantap|bagus|terbaik|bermanfaat|inspiratif|makasih|terima kasih|sukses|semangat|love|awesome|great|helpful|amazing|best|thanks)\b/i.test(low);
+      if (isPraise && !isPainPoint) signals.push('Praise');
+
+      return signals;
+    }
+
+    function detectLanguageMix(comments) {
+      let idHits = 0;
+      let enHits = 0;
+      const idMarkers = /\b(yang|dan|di|ini|itu|gak|ga|yg|bgt|banget|aja|udah|kalo|kalau|buat|sama|terima kasih|makasih|keren|mantap)\b/i;
+      const enMarkers = /\b(the|and|this|that|with|for|you|are|have|really|very|thanks|great|love|please|how|what)\b/i;
+
+      comments.slice(0, 300).forEach(c => {
+        if (idMarkers.test(c.cleanText)) idHits++;
+        if (enMarkers.test(c.cleanText)) enHits++;
+      });
+
+      if (idHits > enHits * 1.5) return 'Bahasa Indonesia (Dominant)';
+      if (enHits > idHits * 1.5) return 'English (Dominant)';
+      return 'Bilingual (ID + EN)';
+    }
+
+    /**
+     * Corpus-driven TF-IDF unigram/bigram topic extractor & clusterer.
+     */
+    function extractTopicsAndAssign(cleanComments) {
+      const N = cleanComments.length;
+      if (N === 0) return [];
+
+      const docTokens = cleanComments.map(c => {
+        const words = c.cleanText
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .map(w => normalizeRepeatedChars(w))
+          .filter(w => w.length >= 3 && !STOP_WORDS.has(w) && !/^\d+$/.test(w));
+
+        const terms = new Set(words);
+        // Add meaningful bigrams
+        for (let i = 0; i < words.length - 1; i++) {
+          if (words[i] !== words[i + 1]) {
+            terms.add(`${words[i]} ${words[i + 1]}`);
+          }
+        }
+        return { words, terms };
+      });
+
+      // Document Frequency (DF)
+      const df = new Map();
+      docTokens.forEach(({ terms }) => {
+        terms.forEach(term => {
+          df.set(term, (df.get(term) || 0) + 1);
+        });
+      });
+
+      // Score candidate terms by TF-IDF * coverage balance
+      const candidates = [];
+      const minDf = Math.max(2, Math.floor(N * 0.012));
+      const maxDf = Math.max(3, Math.floor(N * 0.65));
+
+      df.forEach((count, term) => {
+        if (count >= minDf && count <= maxDf) {
+          const isBigram = term.includes(' ');
+          const idf = Math.log((N + 1) / (count + 1)) + 1;
+          const score = count * idf * (isBigram ? 1.35 : 1.0);
+          candidates.push({ term, count, score, isBigram });
+        }
+      });
+
+      // Fallback for very small datasets (< 10 rows)
+      if (candidates.length === 0) {
+        df.forEach((count, term) => {
+          if (!term.includes(' ')) {
+            candidates.push({ term, count, score: count, isBigram: false });
+          }
+        });
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+
+      // Deduplicate overlapping unigram/bigram topic anchors into top 8 distinct topics
+      const selectedTopics = [];
+      const usedRoots = new Set();
+
+      for (const cand of candidates) {
+        const parts = cand.term.split(' ');
+        if (parts.some(p => usedRoots.has(p))) continue;
+        parts.forEach(p => usedRoots.add(p));
+
+        const label = cand.term
+          .split(' ')
+          .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+
+        selectedTopics.push({
+          id: `topic_${selectedTopics.length + 1}`,
+          term: cand.term,
+          label,
+          keywords: parts,
+          count: 0,
+          commentIds: [],
+          sentimentCounts: { very_positive: 0, positive: 0, neutral: 0, negative: 0, very_negative: 0 },
+          signalCounts: { Question: 0, Request: 0, 'Pain Point': 0, Praise: 0 },
+          totalLikes: 0
+        });
+
+        if (selectedTopics.length >= 8) break;
+      }
+
+      // Assign primary topic to every comment
+      cleanComments.forEach((c, idx) => {
+        const low = c.cleanText.toLowerCase();
+        let matchedTopic = null;
+
+        // First check exact phrase match
+        for (const topic of selectedTopics) {
+          if (low.includes(topic.term)) {
+            matchedTopic = topic;
+            break;
+          }
+        }
+        // Second check keyword token overlap
+        if (!matchedTopic) {
+          const wordSet = new Set(docTokens[idx].words);
+          for (const topic of selectedTopics) {
+            if (topic.keywords.some(k => wordSet.has(k))) {
+              matchedTopic = topic;
+              break;
+            }
+          }
+        }
+
+        if (matchedTopic) {
+          c.topic = matchedTopic.label;
+          c.topicId = matchedTopic.id;
+          matchedTopic.count++;
+          matchedTopic.commentIds.push(c.anonId);
+          matchedTopic.sentimentCounts[c.sentimentTier]++;
+          matchedTopic.totalLikes += c.likes;
+          c.signals.forEach(sig => {
+            matchedTopic.signalCounts[sig] = (matchedTopic.signalCounts[sig] || 0) + 1;
+          });
+        } else {
+          c.topic = 'General Discussion';
+          c.topicId = 'topic_general';
+        }
+      });
+
+      return selectedTopics.filter(t => t.count > 0).sort((a, b) => b.count - a.count);
+    }
+
+    /* =========================================================================
+       5. CORE PIPELINE: CLEANING, ENRICHMENT, INSIGHTS & RECOMMENDATIONS
+       ========================================================================= */
+    function runAnalysisPipeline() {
+      const { rawRows, headers, mapping } = APP_STATE;
+      const rawCount = rawRows.length;
+
+      let emptyCount = 0;
+      let duplicateCount = 0;
+      const seenTexts = new Set();
+      const cleanComments = [];
+
+      // Author anonymization lookup so same handle gets same User #XXXX consistently
+      const authorMap = new Map();
+      let nextAnonCounter = 1;
+
+      rawRows.forEach((row) => {
+        const rawText = mapping.text ? String(row[mapping.text] || '') : '';
+        const trimmed = rawText.trim();
+
+        // 1. Exclude empty / whitespace-only rows
+        if (!trimmed) {
+          emptyCount++;
+          return;
+        }
+
+        // 2. Exclude exact duplicates (case/whitespace normalized)
+        const dedupKey = trimmed.replace(/\s+/g, ' ').toLowerCase();
+        if (seenTexts.has(dedupKey)) {
+          duplicateCount++;
+          return;
+        }
+        seenTexts.add(dedupKey);
+
+        // Anonymize author
+        const rawAuthor = mapping.author ? String(row[mapping.author] || '').trim() : '';
+        let anonTag = '';
+        if (rawAuthor) {
+          if (!authorMap.has(rawAuthor)) {
+            authorMap.set(rawAuthor, `User #${String(nextAnonCounter++).padStart(4, '0')}`);
+          }
+          anonTag = authorMap.get(rawAuthor);
+        } else {
+          anonTag = `User #${String(nextAnonCounter++).padStart(4, '0')}`;
+        }
+
+        const cleanText = anonymizeCommentText(trimmed);
+        const source = inferPlatformFromRow(row, mapping.source, headers);
+
+        let likes = 0;
+        if (mapping.likes && row[mapping.likes] !== undefined) {
+          const parsedLikes = parseFloat(String(row[mapping.likes]).replace(/[^0-9.-]/g, ''));
+          if (!isNaN(parsedLikes) && parsedLikes >= 0) likes = Math.round(parsedLikes);
+        }
+
+        const dateStr = mapping.date ? String(row[mapping.date] || '').trim() : '';
+        const { score, tier } = analyzeSentiment(cleanText);
+        const signals = detectActionableSignals(cleanText);
+
+        cleanComments.push({
+          index: cleanComments.length,
+          anonId: anonTag,
+          source,
+          cleanText,
+          likes,
+          date: dateStr,
+          sentimentScore: score,
+          sentimentTier: tier,
+          signals,
+          topic: 'General Discussion',
+          topicId: 'topic_general'
+        });
+      });
+
+      const cleanCount = cleanComments.length;
+      const retentionPct = rawCount > 0 ? (cleanCount / rawCount) * 100 : 0;
+
+      // Extract TF-IDF topics and assign to clean comments
+      const topics = extractTopicsAndAssign(cleanComments);
+
+      // Compute 5-category sentiment distribution using Total Clean Comments as denominator
+      const tierCounts = { very_positive: 0, positive: 0, neutral: 0, negative: 0, very_negative: 0 };
+      let weightedSum = 0;
+
+      cleanComments.forEach(c => {
+        tierCounts[c.sentimentTier]++;
+        weightedSum += TIER_MAP[c.sentimentTier].weight;
+      });
+
+      const sentimentSummary = SENTIMENT_TIERS.map(t => {
+        const count = tierCounts[t.key];
+        const pct = cleanCount > 0 ? (count / cleanCount) * 100 : 0;
+        return {
+          ...t,
+          count,
+          pct
+        };
+      });
+
+      const netSentimentScore = cleanCount > 0 ? Number(((weightedSum / (cleanCount * 2)) * 100).toFixed(1)) : 0;
+      const dominantLanguage = detectLanguageMix(cleanComments);
+
+      // Segment by Source / Platform
+      const sourceGroups = new Map();
+      cleanComments.forEach(c => {
+        if (!sourceGroups.has(c.source)) {
+          sourceGroups.set(c.source, []);
+        }
+        sourceGroups.get(c.source).push(c);
+      });
+
+      const sourceSummary = Array.from(sourceGroups.entries())
+        .map(([sourceName, items]) => {
+          const total = items.length;
+          const sCounts = { very_positive: 0, positive: 0, neutral: 0, negative: 0, very_negative: 0 };
+          const topicMap = new Map();
+
+          items.forEach(item => {
+            sCounts[item.sentimentTier]++;
+            if (item.topic !== 'General Discussion') {
+              if (!topicMap.has(item.topic)) {
+                topicMap.set(item.topic, {
+                  topic: item.topic,
+                  count: 0,
+                  sentCounts: { very_positive: 0, positive: 0, neutral: 0, negative: 0, very_negative: 0 }
+                });
+              }
+              const tObj = topicMap.get(item.topic);
+              tObj.count++;
+              tObj.sentCounts[item.sentimentTier]++;
+            }
+          });
+
+          const topTopics = Array.from(topicMap.values())
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 4)
+            .map(t => {
+              // Find dominant sentiment tier for this topic within this source
+              let domTier = 'neutral';
+              let maxC = -1;
+              SENTIMENT_TIERS.forEach(st => {
+                if (t.sentCounts[st.key] > maxC) {
+                  maxC = t.sentCounts[st.key];
+                  domTier = st.key;
+                }
+              });
+              return { ...t, dominantTier: domTier };
+            });
+
+          return {
+            source: sourceName,
+            total,
+            shareOfCleanPct: cleanCount > 0 ? (total / cleanCount) * 100 : 0,
+            tiers: SENTIMENT_TIERS.map(st => ({
+              ...st,
+              count: sCounts[st.key],
+              pct: total > 0 ? (sCounts[st.key] / total) * 100 : 0
+            })),
+            topTopics
+          };
+        })
+        .sort((a, b) => b.total - a.total);
+
+      // Synthesize Top 3 Actionable Insights
+      const insights = buildTopInsights(cleanComments, topics, sourceSummary);
+
+      // Synthesize Next Content Recommendations (1 Primary + 2 Alternatives)
+      const recommendations = buildContentRecommendations(cleanComments, topics, sourceSummary, dominantLanguage);
+
+      APP_STATE.stats = {
+        rawCount,
+        cleanCount,
+        duplicateCount,
+        emptyCount,
+        retentionPct,
+        netSentimentScore,
+        dominantLanguage
+      };
+      APP_STATE.cleanComments = cleanComments;
+      APP_STATE.sentimentSummary = sentimentSummary;
+      APP_STATE.sourceSummary = sourceSummary;
+      APP_STATE.topics = topics;
+      APP_STATE.insights = insights;
+      APP_STATE.recommendations = recommendations;
+
+      // Reset explorer filters on fresh file load
+      APP_STATE.filters = {
+        search: '',
+        sentiment: 'ALL',
+        topic: 'ALL',
+        source: 'ALL',
+        sort: 'default',
+        traceIds: null,
+        traceLabel: ''
+      };
+      APP_STATE.pagination.page = 1;
+
+      renderFullDashboard();
+      runQaVerification();
+    }
+
+    function pickRepresentativeEvidence(commentsSubset, maxItems = 3) {
+      // Sort by actionable signal count + likes + sentiment extremity
+      const scored = [...commentsSubset].sort((a, b) => {
+        const scoreA = a.signals.length * 15 + Math.log10(a.likes + 1) * 10 + Math.abs(a.sentimentScore) * 3;
+        const scoreB = b.signals.length * 15 + Math.log10(b.likes + 1) * 10 + Math.abs(b.sentimentScore) * 3;
+        return scoreB - scoreA;
+      });
+      return scored.slice(0, maxItems);
+    }
+
+    function buildTopInsights(cleanComments, topics, sourceSummary) {
+      const N = cleanComments.length;
+      if (N === 0) return [];
+
+      const candidates = [];
+
+      // Candidate pool A: Actionable Topic Clusters
+      topics.forEach(t => {
+        const subset = cleanComments.filter(c => c.topicId === t.id);
+        const qCount = t.signalCounts.Question || 0;
+        const reqCount = t.signalCounts.Request || 0;
+        const painCount = t.signalCounts['Pain Point'] || 0;
+        const actionSignalCount = qCount + reqCount + painCount;
+        const negCount = t.sentimentCounts.negative + t.sentimentCounts.very_negative;
+        const posCount = t.sentimentCounts.positive + t.sentimentCounts.very_positive;
+
+        // Primary sources for this topic
+        const srcCounts = {};
+        subset.forEach(c => { srcCounts[c.source] = (srcCounts[c.source] || 0) + 1; });
+        const topSrc = Object.entries(srcCounts).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]).join(', ');
+
+        let angle = 'High-Volume Discussion';
+        let finding = `"${t.label}" drives ${t.count} comments (${((t.count / N) * 100).toFixed(1)}% of clean data) on ${topSrc}.`;
+        let whyMatters = `Strong organic conversation density around ${t.label} indicates high audience salience and repeat engagement potential.`;
+
+        if (painCount >= Math.max(2, qCount, reqCount) && negCount > posCount) {
+          angle = 'Friction & Pain Point';
+          finding = `${painCount} pain-point comments around "${t.label}" (${t.count} total mentions, ${((t.count / N) * 100).toFixed(1)}%) concentrated on ${topSrc}.`;
+          whyMatters = `Unresolved audience friction around ${t.label} triggers negative sentiment (${negCount} critical comments) and represents an immediate trust-building opportunity if addressed directly.`;
+        } else if (qCount + reqCount >= 2) {
+          angle = 'Unanswered Questions & Requests';
+          finding = `${qCount} questions and ${reqCount} requests surface around "${t.label}" (${t.count} mentions, ${((t.count / N) * 100).toFixed(1)}%).`;
+          whyMatters = `Audiences are actively seeking clarity or follow-up depth on ${t.label}. Answering these concrete questions converts passive viewers into loyal subscribers.`;
+        } else if (posCount > negCount * 1.5) {
+          angle = 'High-Affinity Resonance Driver';
+          finding = `"${t.label}" generates ${posCount} positive/very-positive reactions out of ${t.count} mentions (${((posCount / Math.max(1, t.count)) * 100).toFixed(0)}% approval).`;
+          whyMatters = `This theme consistently delights your audience and acts as a proven retention hook you can double down on in future uploads.`;
+        }
+
+        const priorityScore = actionSignalCount * 4 + t.count * 2 + Math.log10(t.totalLikes + 1) * 5;
+
+        candidates.push({
+          id: `insight_${t.id}`,
+          badge: angle,
+          title: `Topic Focus: ${t.label}`,
+          count: t.count,
+          pct: ((t.count / N) * 100).toFixed(1),
+          sources: topSrc || 'All Sources',
+          finding,
+          whyMatters,
+          priorityScore,
+          commentIds: subset.map(c => c.anonId),
+          evidence: pickRepresentativeEvidence(subset, 2)
+        });
+      });
+
+      // Candidate pool B: Cross-dataset Unanswered Questions cluster
+      const questionComments = cleanComments.filter(c => c.signals.includes('Question'));
+      if (questionComments.length >= 2) {
+        const srcList = [...new Set(questionComments.map(c => c.source))].slice(0, 2).join(', ');
+        candidates.push({
+          id: 'insight_questions',
+          badge: 'Information Gap',
+          title: 'Active Audience Curiosity & Questions',
+          count: questionComments.length,
+          pct: ((questionComments.length / N) * 100).toFixed(1),
+          sources: srcList,
+          finding: `${questionComments.length} clean comments (${((questionComments.length / N) * 100).toFixed(1)}%) contain explicit questions seeking clarification or how-to details.`,
+          whyMatters: `High question density signals an information gap in the original post—turning these exact questions into a dedicated Q&A or pinned follow-up directly boosts retention.`,
+          priorityScore: questionComments.length * 4.5,
+          commentIds: questionComments.map(c => c.anonId),
+          evidence: pickRepresentativeEvidence(questionComments, 2)
+        });
+      }
+
+      // Candidate pool C: Critical Sentiment / Pain Point cluster
+      const criticalComments = cleanComments.filter(c => c.sentimentTier === 'negative' || c.sentimentTier === 'very_negative');
+      if (criticalComments.length >= 2) {
+        const srcList = [...new Set(criticalComments.map(c => c.source))].slice(0, 2).join(', ');
+        candidates.push({
+          id: 'insight_critical',
+          badge: 'Sentiment Risk Signal',
+          title: 'Critical Feedback & Audience Friction',
+          count: criticalComments.length,
+          pct: ((criticalComments.length / N) * 100).toFixed(1),
+          sources: srcList,
+          finding: `${criticalComments.length} comments (${((criticalComments.length / N) * 100).toFixed(1)}%) express negative or strongly dissatisfied sentiment.`,
+          whyMatters: `Addressing top audience objections transparently prevents recurring frustration and demonstrates active community listening.`,
+          priorityScore: criticalComments.length * 4.2,
+          commentIds: criticalComments.map(c => c.anonId),
+          evidence: pickRepresentativeEvidence(criticalComments, 2)
+        });
+      }
+
+      // Deduplicate by overlapping comment IDs (>70% overlap) and return Top 3
+      candidates.sort((a, b) => b.priorityScore - a.priorityScore);
+      const selected = [];
+      for (const cand of candidates) {
+        const candSet = new Set(cand.commentIds);
+        const isDuplicateAngle = selected.some(existing => {
+          const overlap = existing.commentIds.filter(id => candSet.has(id)).length;
+          return overlap / Math.max(1, Math.min(existing.commentIds.length, cand.commentIds.length)) > 0.7;
+        });
+        if (!isDuplicateAngle) {
+          selected.push(cand);
+        }
+        if (selected.length === 3) break;
+      }
+
+      // Guarantee 3 cards even on tiny datasets
+      if (selected.length < 3 && cleanComments.length > 0) {
+        const topLiked = [...cleanComments].sort((a, b) => b.likes - a.likes).slice(0, Math.min(5, cleanComments.length));
+        selected.push({
+          id: 'insight_engagement',
+          badge: 'Top Engagement Signal',
+          title: 'Highest-Resonance Community Voices',
+          count: topLiked.length,
+          pct: ((topLiked.length / N) * 100).toFixed(1),
+          sources: [...new Set(topLiked.map(c => c.source))].join(', '),
+          finding: `Top ${topLiked.length} most-liked comments represent the strongest peer-validated viewpoints in the dataset.`,
+          whyMatters: `High-like comments reflect silent-majority consensus that viewers endorse without writing their own reply.`,
+          priorityScore: 1,
+          commentIds: topLiked.map(c => c.anonId),
+          evidence: topLiked.slice(0, 2)
+        });
+      }
+
+      return selected.slice(0, 3);
+    }
+
+    function recommendFormatForSource(primarySource, isComplex) {
+      const s = (primarySource || '').toLowerCase();
+      if (s.includes('tiktok')) {
+        return isComplex ? 'TikTok 60–90s Deep-Dive Breakdown' : 'TikTok Fast-Paced Reply Video (30–45s)';
+      }
+      if (s.includes('youtube')) {
+        return isComplex ? 'YouTube Long-Form Guide / Case Study' : 'YouTube Shorts Direct Answer';
+      }
+      if (s.includes('instagram')) {
+        return isComplex ? 'Instagram Carousel + Reels Summary' : 'Instagram Reels Q&A Hook';
+      }
+      return isComplex ? 'YouTube Long-Form / Deep-Dive Video' : 'Short-Form Vertical Video (TikTok / Reels / Shorts)';
+    }
+
+    function buildContentRecommendations(cleanComments, topics, sourceSummary, dominantLanguage) {
+      const N = cleanComments.length;
+      if (N === 0) return [];
+
+      const isIndonesian = dominantLanguage.includes('Indonesia') || dominantLanguage.includes('Bilingual');
+      const topSource = sourceSummary[0]?.source || 'TikTok';
+      const recs = [];
+
+      // Rank topics by actionable demand (Requests + Questions + Pain Points + Engagement)
+      const rankedTopics = [...topics].sort((a, b) => {
+        const demandA = (a.signalCounts.Request || 0) * 5 + (a.signalCounts.Question || 0) * 4 + (a.signalCounts['Pain Point'] || 0) * 3.5 + a.count;
+        const demandB = (b.signalCounts.Request || 0) * 5 + (b.signalCounts.Question || 0) * 4 + (b.signalCounts['Pain Point'] || 0) * 3.5 + b.count;
+        return demandB - demandA;
+      });
+
+      // 1. Primary Recommendation: Top Demand / Question / Pain-Point Topic
+      if (rankedTopics[0]) {
+        const t = rankedTopics[0];
+        const subset = cleanComments.filter(c => c.topicId === t.id);
+        const qCount = t.signalCounts.Question || 0;
+        const reqCount = t.signalCounts.Request || 0;
+        const painCount = t.signalCounts['Pain Point'] || 0;
+        const isComplex = painCount > 1 || qCount > 2;
+
+        const hook = isIndonesian
+          ? `Kupas Tuntas "${t.label}": Jawaban Langsung atas ${qCount + reqCount + painCount > 0 ? (qCount + reqCount + painCount) : t.count} Pertanyaan & Masukan Audiens`
+          : `The Complete "${t.label}" Breakdown: Answering Your Top ${t.count} Questions & Concerns`;
+
+        recs.push({
+          rankLabel: 'PRIMARY RECOMMENDATION • BEST NEXT CONTENT',
+          isPrimary: true,
+          title: hook,
+          format: recommendFormatForSource(topSource, isComplex),
+          rationale: `Backed by ${t.count} comments (${((t.count / N) * 100).toFixed(1)}% of clean data), including ${qCount} questions, ${reqCount} requests, and ${painCount} friction points. Addressing this directly captures proven active demand.`,
+          commentIds: subset.map(c => c.anonId),
+          evidence: pickRepresentativeEvidence(subset, 2)
+        });
+      }
+
+      // 2. Alternative 1: Dedicated FAQ / Myth-Busting or Second Topic
+      const allQuestionsAndRequests = cleanComments.filter(c => c.signals.includes('Question') || c.signals.includes('Request'));
+      if (allQuestionsAndRequests.length >= 2) {
+        const hook = isIndonesian
+          ? `Q&A & Spill Fakta Lapangan: Menjawab ${allQuestionsAndRequests.length} Request & Pertanyaan Terbanyak di Kolom Komentar`
+          : `Rapid-Fire Audience Q&A: Solving Your Top ${allQuestionsAndRequests.length} Requests & Questions`;
+
+        recs.push({
+          rankLabel: 'ALTERNATIVE #1 • HIGH-RETENTION Q&A',
+          isPrimary: false,
+          title: hook,
+          format: recommendFormatForSource(topSource, false),
+          rationale: `${allQuestionsAndRequests.length} clean comments (${((allQuestionsAndRequests.length / N) * 100).toFixed(1)}%) explicitly ask for follow-up details or tutorials—ideal for a reply-to-comment series that triggers algorithm re-engagement.`,
+          commentIds: allQuestionsAndRequests.map(c => c.anonId),
+          evidence: pickRepresentativeEvidence(allQuestionsAndRequests, 2)
+        });
+      } else if (rankedTopics[1]) {
+        const t2 = rankedTopics[1];
+        const subset2 = cleanComments.filter(c => c.topicId === t2.id);
+        recs.push({
+          rankLabel: 'ALTERNATIVE #1 • SECONDARY THEME',
+          isPrimary: false,
+          title: isIndonesian ? `Fokus Spesifik: Realita & Tips Seputar "${t2.label}"` : `Deep-Dive Follow-Up: Everything You Need to Know About "${t2.label}"`,
+          format: recommendFormatForSource(topSource, true),
+          rationale: `Second-highest recurring cluster with ${t2.count} comments (${((t2.count / N) * 100).toFixed(1)}% of clean dataset) and strong topical focus.`,
+          commentIds: subset2.map(c => c.anonId),
+          evidence: pickRepresentativeEvidence(subset2, 2)
+        });
+      }
+
+      // 3. Alternative 2: Community Highlight / Friction Resolution or Third Topic
+      const criticalOrThird = rankedTopics[2]
+        ? cleanComments.filter(c => c.topicId === rankedTopics[2].id)
+        : cleanComments.filter(c => c.sentimentTier === 'negative' || c.sentimentTier === 'very_negative');
+
+      if (criticalOrThird.length > 0) {
+        const label = rankedTopics[2] ? rankedTopics[2].label : 'Kendala & Kritik Utama';
+        const hook = isIndonesian
+          ? `Evaluasi & Solusi Praktis: Mengatasi Sorotan Audiens tentang "${label}"`
+          : `Community Response & Solutions: Addressing Key Feedback on "${label}"`;
+
+        recs.push({
+          rankLabel: 'ALTERNATIVE #2 • TRUST & COMMUNITY',
+          isPrimary: false,
+          title: hook,
+          format: sourceSummary.length > 1 ? 'Cross-Platform Short (TikTok + Reels + Shorts)' : recommendFormatForSource(topSource, false),
+          rationale: `Grounded in ${criticalOrThird.length} comments (${((criticalOrThird.length / N) * 100).toFixed(1)}% of clean data) highlighting nuanced community perspectives and improvement areas.`,
+          commentIds: criticalOrThird.map(c => c.anonId),
+          evidence: pickRepresentativeEvidence(criticalOrThird, 2)
+        });
+      }
+
+      return recs.slice(0, 3);
+    }
+
+    /* =========================================================================
+       6. UI RENDERING FUNCTIONS
+       ========================================================================= */
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function highlightSearchMatch(escapedText, query) {
+      if (!query || !query.trim()) return escapedText;
+      const safeQuery = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(${safeQuery})`, 'gi');
+      return escapedText.replace(re, '<mark class="search-hl">$1</mark>');
+    }
+
+    function renderFullDashboard() {
+      document.getElementById('uploadLandingSection').classList.add('hidden');
+      document.getElementById('dashboardContainer').classList.remove('hidden');
+      document.getElementById('headerActions').classList.remove('hidden');
+      document.getElementById('headerActions').classList.add('flex');
+
+      document.getElementById('activeFileName').textContent = APP_STATE.fileName;
+      populateColumnMappingDropdowns();
+
+      // 1. Render Top Hygiene KPI Cards
+      const { rawCount, cleanCount, duplicateCount, emptyCount, retentionPct, netSentimentScore, dominantLanguage } = APP_STATE.stats;
+      const excludedCount = rawCount - cleanCount;
+
+      document.getElementById('kpiRawCount').textContent = rawCount.toLocaleString();
+      document.getElementById('kpiCleanCount').textContent = cleanCount.toLocaleString();
+      document.getElementById('kpiRetentionRate').textContent = `${retentionPct.toFixed(1)}% retained`;
+      document.getElementById('kpiExcludedCount').textContent = excludedCount.toLocaleString();
+      document.getElementById('kpiExcludedFormula').textContent = `${rawCount} - ${cleanCount} = ${excludedCount}`;
+      document.getElementById('kpiDupCount').textContent = duplicateCount.toLocaleString();
+      document.getElementById('kpiEmptyCount').textContent = emptyCount.toLocaleString();
+
+      document.getElementById('kpiSourceCount').textContent = APP_STATE.sourceSummary.length;
+      document.getElementById('kpiNetSentiment').textContent = `Net Score: ${netSentimentScore > 0 ? '+' : ''}${netSentimentScore}`;
+      const sourceNamesList = APP_STATE.sourceSummary.map(s => `${s.source} (${s.total})`).join(' • ') || 'None';
+      const srcEl = document.getElementById('kpiSourceNames');
+      srcEl.textContent = sourceNamesList;
+      srcEl.title = sourceNamesList;
+      document.getElementById('detectedLangBadge').textContent = dominantLanguage;
+
+      // 2. Render 5-Category Sentiment Stacked Bar & Chubby Mascot Strip
+      renderSentimentSection();
+
+      // 3. Render Per-Source Sentiment & Top Topics
+      renderPerSourceSection();
+
+      // 4. Render Top 3 Insights
+      renderTopInsightsSection();
+
+      // 5. Render Next Content Recommendations
+      renderRecommendationsSection();
+
+      // 6. Populate Explorer Filter Dropdowns & Render Table
+      populateExplorerFilterDropdowns();
+      renderCommentExplorer();
+    }
+
+    function renderSentimentSection() {
+      const { cleanCount } = APP_STATE.stats;
+      document.getElementById('sentimentDenominatorNote').textContent = `${cleanCount.toLocaleString()} clean comments`;
+
+      const barEl = document.getElementById('sentimentStackedBar');
+      barEl.innerHTML = APP_STATE.sentimentSummary
+        .filter(s => s.count > 0)
+        .map(s => `
+          <div
+            style="width: ${s.pct}%; background-color: ${s.hex};"
+            class="h-full first:rounded-l-full last:rounded-r-full transition-all duration-300 cursor-pointer hover:opacity-85"
+            title="${s.label} (${s.labelId}): ${s.count} / ${cleanCount} (${s.pct.toFixed(1)}%)"
+            onclick="toggleSentimentCardFilter('${s.key}')"
+          ></div>
+        `)
+        .join('');
+
+      const activeSent = APP_STATE.filters.sentiment;
+      const clearBtn = document.getElementById('clearSentimentCardFilterBtn');
+      if (activeSent !== 'ALL') clearBtn.classList.remove('hidden');
+      else clearBtn.classList.add('hidden');
+
+      const gridEl = document.getElementById('mascotSentimentGrid');
+      gridEl.innerHTML = APP_STATE.sentimentSummary
+        .map(s => {
+          const isSelected = activeSent === s.key;
+          const ringStyle = isSelected
+            ? `ring-2 ring-offset-1 border-slate-900 shadow-md scale-[1.01]`
+            : `border-slate-200 hover:border-slate-300 hover:shadow-sm`;
+
+          return `
+            <button
+              type="button"
+              onclick="toggleSentimentCardFilter('${s.key}')"
+              class="mochi-float group flex flex-col justify-between rounded-2xl border bg-white p-4 text-left transition-all ${ringStyle}"
+            >
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <span class="h-2.5 w-2.5 rounded-full" style="background-color: ${s.hex};"></span>
+                    ${s.label}
+                  </span>
+                  <span class="text-[11px] font-medium text-slate-500">${s.labelId}</span>
+                </div>
+
+                <!-- Custom Chubby Mochi Mascot Character -->
+                <div class="my-3 flex items-center justify-center">
+                  ${getMochiMascotSVG(s.key, 66)}
+                </div>
+
+                <p class="text-[11px] leading-snug text-slate-500 text-center min-h-[30px]">
+                  "${s.mood}"
+                </p>
+              </div>
+
+              <div class="mt-3 border-t border-slate-100 pt-2.5">
+                <div class="flex items-baseline justify-between">
+                  <span class="text-xl font-extrabold text-slate-900">${s.count.toLocaleString()}</span>
+                  <span class="text-sm font-extrabold" style="color: ${s.hex};">${s.pct.toFixed(1)}%</span>
+                </div>
+                <p class="mt-0.5 font-mono text-[10px] text-slate-400">
+                  ${s.count.toLocaleString()} / ${cleanCount.toLocaleString()} clean
+                </p>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+    }
+
+    function renderPerSourceSection() {
+      const gridEl = document.getElementById('perSourceGrid');
+      if (APP_STATE.sourceSummary.length === 0) {
+        gridEl.innerHTML = `<p class="text-xs text-slate-500">No valid source segments found.</p>`;
+        return;
+      }
+
+      gridEl.innerHTML = APP_STATE.sourceSummary
+        .map(src => {
+          const stackedSegments = src.tiers
+            .filter(t => t.count > 0)
+            .map(t => `
+              <div
+                style="width: ${t.pct}%; background-color: ${t.hex};"
+                class="h-full first:rounded-l-full last:rounded-r-full"
+                title="${t.label}: ${t.count} / ${src.total} (${t.pct.toFixed(1)}%)"
+              ></div>
+            `)
+            .join('');
+
+          const tierPills = src.tiers
+            .map(t => `
+              <span class="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700">
+                <span class="h-2 w-2 rounded-full" style="background-color: ${t.hex};"></span>
+                <span class="font-medium">${t.label.replace('Very ', 'V.')}:</span>
+                <strong class="font-mono">${t.pct.toFixed(1)}%</strong>
+                <span class="text-slate-400">(${t.count})</span>
+              </span>
+            `)
+            .join('');
+
+          const topicsHtml = src.topTopics.length > 0
+            ? src.topTopics
+                .map(tp => {
+                  const dom = TIER_MAP[tp.dominantTier] || TIER_MAP.neutral;
+                  return `
+                    <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-1.5 text-xs">
+                      <span class="font-semibold text-slate-800 truncate">${escapeHTML(tp.topic)}</span>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="font-mono text-[11px] font-semibold text-slate-600">${tp.count} comments</span>
+                        <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${dom.badgeClass}">
+                          ${dom.label}
+                        </span>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')
+            : `<p class="text-xs text-slate-400 italic">Not enough recurring keywords to form sub-topics on this source.</p>`;
+
+          return `
+            <div class="rounded-2xl border border-slate-200 bg-slate-50/30 p-4 sm:p-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-xs font-extrabold text-indigo-700 border border-indigo-200/70">
+                      ${escapeHTML(src.source.slice(0, 2).toUpperCase())}
+                    </span>
+                    <div>
+                      <h3 class="text-sm font-bold text-slate-900">${escapeHTML(src.source)}</h3>
+                      <p class="text-[11px] text-slate-500">${src.total.toLocaleString()} clean comments (${src.shareOfCleanPct.toFixed(1)}% of dataset)</p>
+                    </div>
+                  </div>
+                  <button
+                    onclick="filterBySource('${escapeHTML(src.source)}')"
+                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    Filter Source →
+                  </button>
+                </div>
+
+                <!-- Within-source 5-tier stacked bar -->
+                <div class="mt-4">
+                  <div class="flex h-3 w-full overflow-hidden rounded-full bg-slate-200/70 p-0.5 gap-0.5">
+                    ${stackedSegments}
+                  </div>
+                  <div class="mt-2.5 flex flex-wrap gap-1.5">
+                    ${tierPills}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Top Recurring Topics in this Source -->
+              <div class="mt-4 border-t border-slate-200/70 pt-3">
+                <p class="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Top Recurring Topics on ${escapeHTML(src.source)}</p>
+                <div class="space-y-1.5">
+                  ${topicsHtml}
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderMiniEvidenceList(evidenceComments) {
+      if (!evidenceComments || evidenceComments.length === 0) return '';
+      return evidenceComments
+        .map(ev => {
+          const tier = TIER_MAP[ev.sentimentTier] || TIER_MAP.neutral;
+          return `
+            <div class="rounded-xl border border-slate-200/80 bg-slate-50/90 p-2.5 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono text-[11px] font-bold text-slate-800">${escapeHTML(ev.anonId)}</span>
+                  <span class="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">${escapeHTML(ev.source)}</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tier.badgeClass}">
+                    ${getMochiMascotSVG(ev.sentimentTier, 16)}
+                    ${tier.label}
+                  </span>
+                  ${ev.likes > 0 ? `<span class="font-mono text-[10px] text-slate-500">♥ ${ev.likes.toLocaleString()}</span>` : ''}
+                </div>
+              </div>
+              <p class="text-slate-700 leading-relaxed line-clamp-3">"${escapeHTML(ev.cleanText)}"</p>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderTopInsightsSection() {
+      const gridEl = document.getElementById('topInsightsGrid');
+      if (APP_STATE.insights.length === 0) {
+        gridEl.innerHTML = `<p class="text-xs text-slate-500">Upload a CSV with comments to generate actionable insights.</p>`;
+        return;
+      }
+
+      gridEl.innerHTML = APP_STATE.insights
+        .map((ins, idx) => `
+          <article class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 border border-amber-200">
+                  #${idx + 1} • ${escapeHTML(ins.badge)}
+                </span>
+                <span class="font-mono text-xs font-bold text-slate-700">${ins.count} (${ins.pct}%)</span>
+              </div>
+
+              <h3 class="mt-3 text-base font-bold text-slate-900">${escapeHTML(ins.title)}</h3>
+
+              <!-- FACT Block -->
+              <div class="mt-3 rounded-xl bg-slate-50 p-3 border border-slate-200/70">
+                <span class="inline-block rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">FACT</span>
+                <p class="mt-1 text-xs font-medium text-slate-800 leading-relaxed">${escapeHTML(ins.finding)}</p>
+              </div>
+
+              <!-- INTERPRETATION Block -->
+              <div class="mt-2.5 rounded-xl bg-amber-50/40 p-3 border border-amber-200/60">
+                <span class="inline-block rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-900">INTERPRETATION • WHY IT MATTERS</span>
+                <p class="mt-1 text-xs text-slate-700 leading-relaxed">${escapeHTML(ins.whyMatters)}</p>
+              </div>
+
+              <!-- Anonymized Verbatim Evidence -->
+              <div class="mt-3 space-y-2">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Anonymized Evidence</p>
+                ${renderMiniEvidenceList(ins.evidence)}
+              </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onclick="traceToInsight(${idx})"
+                class="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-600 transition"
+              >
+                <span>Trace to ${ins.commentIds.length} Comments</span>
+                <span>↓</span>
+              </button>
+            </div>
+          </article>
+        `)
+        .join('');
+    }
+
+    function renderRecommendationsSection() {
+      const gridEl = document.getElementById('recommendationsGrid');
+      if (APP_STATE.recommendations.length === 0) {
+        gridEl.innerHTML = `<p class="text-xs text-slate-500">Upload a CSV to generate content recommendations.</p>`;
+        return;
+      }
+
+      gridEl.innerHTML = APP_STATE.recommendations
+        .map((rec, idx) => {
+          const cardBorder = rec.isPrimary
+            ? 'border-indigo-400 ring-2 ring-indigo-100 bg-gradient-to-b from-indigo-50/30 to-white'
+            : 'border-slate-200 bg-white';
+          const badgeStyle = rec.isPrimary
+            ? 'bg-indigo-600 text-white'
+            : 'bg-slate-100 text-slate-700 border border-slate-200';
+
+          return `
+            <article class="flex flex-col justify-between rounded-2xl border p-5 shadow-2xs ${cardBorder}">
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold ${badgeStyle}">
+                    ${escapeHTML(rec.rankLabel)}
+                  </span>
+                </div>
+
+                <h3 class="mt-3 text-base font-bold text-slate-900 leading-snug">
+                  ${escapeHTML(rec.title)}
+                </h3>
+
+                <div class="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 border border-teal-200/80">
+                  <span>Format:</span>
+                  <span>${escapeHTML(rec.format)}</span>
+                </div>
+
+                <div class="mt-3 rounded-xl bg-indigo-50/40 p-3 border border-indigo-200/60">
+                  <span class="inline-block rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-800">RECOMMENDATION RATIONALE</span>
+                  <p class="mt-1 text-xs text-slate-700 leading-relaxed">${escapeHTML(rec.rationale)}</p>
+                </div>
+
+                <div class="mt-3 space-y-2">
+                  <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Motivating Audience Quotes</p>
+                  ${renderMiniEvidenceList(rec.evidence)}
+                </div>
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onclick="traceToRecommendation(${idx})"
+                  class="flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white transition"
+                >
+                  <span>Trace ${rec.commentIds.length} Motivating Comments</span>
+                  <span>↓</span>
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    /* =========================================================================
+       7. COMMENT EXPLORER FILTERING, PAGINATION & TRACE ACTIONS
+       ========================================================================= */
+    function populateExplorerFilterDropdowns() {
+      const topicSelect = document.getElementById('explorerTopicSelect');
+      const topicOptions = [`<option value="ALL">All Topics (${APP_STATE.topics.length + 1})</option>`];
+      APP_STATE.topics.forEach(t => {
+        topicOptions.push(`<option value="${escapeHTML(t.label)}">${escapeHTML(t.label)} (${t.count})</option>`);
+      });
+      const generalCount = APP_STATE.cleanComments.filter(c => c.topic === 'General Discussion').length;
+      if (generalCount > 0) {
+        topicOptions.push(`<option value="General Discussion">General Discussion (${generalCount})</option>`);
+      }
+      topicSelect.innerHTML = topicOptions.join('');
+
+      const sourceSelect = document.getElementById('explorerSourceSelect');
+      const sourceOptions = [`<option value="ALL">All Sources</option>`];
+      APP_STATE.sourceSummary.forEach(s => {
+        sourceOptions.push(`<option value="${escapeHTML(s.source)}">${escapeHTML(s.source)} (${s.total})</option>`);
+      });
+      sourceSelect.innerHTML = sourceOptions.join('');
+    }
+
+    function getFilteredComments() {
+      const { search, sentiment, topic, source, sort, traceIds } = APP_STATE.filters;
+      const q = search.trim().toLowerCase();
+      const traceSet = traceIds ? new Set(traceIds) : null;
+
+      let filtered = APP_STATE.cleanComments.filter(c => {
+        if (traceSet && !traceSet.has(c.anonId)) return false;
+        if (sentiment !== 'ALL' && c.sentimentTier !== sentiment) return false;
+        if (topic !== 'ALL' && c.topic !== topic) return false;
+        if (source !== 'ALL' && c.source !== source) return false;
+        if (q) {
+          const hay = `${c.cleanText} ${c.anonId} ${c.topic} ${c.source}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (sort === 'likes_desc') {
+        filtered.sort((a, b) => b.likes - a.likes);
+      } else if (sort === 'score_desc') {
+        filtered.sort((a, b) => b.sentimentScore - a.sentimentScore);
+      } else if (sort === 'score_asc') {
+        filtered.sort((a, b) => a.sentimentScore - b.sentimentScore);
+      }
+
+      return filtered;
+    }
+
+    function renderCommentExplorer() {
+      const filtered = getFilteredComments();
+      const totalClean = APP_STATE.cleanComments.length;
+
+      document.getElementById('explorerCountBadge').textContent =
+        `Showing ${filtered.length.toLocaleString()} of ${totalClean.toLocaleString()} clean comments`;
+
+      // Sync dropdown values with state
+      document.getElementById('explorerSearchInput').value = APP_STATE.filters.search;
+      document.getElementById('explorerSentimentSelect').value = APP_STATE.filters.sentiment;
+      document.getElementById('explorerTopicSelect').value = APP_STATE.filters.topic;
+      document.getElementById('explorerSourceSelect').value = APP_STATE.filters.source;
+      document.getElementById('explorerSortSelect').value = APP_STATE.filters.sort;
+
+      // Active Trace Banner
+      const traceBanner = document.getElementById('activeTraceBanner');
+      if (APP_STATE.filters.traceIds) {
+        traceBanner.classList.remove('hidden');
+        traceBanner.classList.add('flex');
+        document.getElementById('activeTraceLabel').textContent = APP_STATE.filters.traceLabel;
+      } else {
+        traceBanner.classList.add('hidden');
+        traceBanner.classList.remove('flex');
+      }
+
+      // Pagination math
+      const { perPage } = APP_STATE.pagination;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+      if (APP_STATE.pagination.page > totalPages) APP_STATE.pagination.page = totalPages;
+      const page = APP_STATE.pagination.page;
+      const startIdx = (page - 1) * perPage;
+      const pageSlice = filtered.slice(startIdx, startIdx + perPage);
+
+      document.getElementById('paginationInfo').textContent =
+        filtered.length === 0
+          ? 'No matching comments'
+          : `Showing ${startIdx + 1}–${Math.min(startIdx + perPage, filtered.length)} of ${filtered.length} filtered comments (Page ${page} of ${totalPages})`;
+
+      document.getElementById('prevPageBtn').disabled = page <= 1;
+      document.getElementById('nextPageBtn').disabled = page >= totalPages;
+
+      const tbody = document.getElementById('explorerTableBody');
+      if (pageSlice.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="px-4 py-10 text-center text-xs text-slate-500">
+              No comments match your current filter criteria. Click <strong>Reset Filters</strong> to restore all clean comments.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      const searchQuery = APP_STATE.filters.search;
+      tbody.innerHTML = pageSlice
+        .map(c => {
+          const tier = TIER_MAP[c.sentimentTier] || TIER_MAP.neutral;
+          const highlightedText = highlightSearchMatch(escapeHTML(c.cleanText), searchQuery);
+          const signalsHtml = c.signals
+            .map(sig => {
+              const sigStyle =
+                sig === 'Question' ? 'bg-sky-50 text-sky-700 border-sky-200' :
+                sig === 'Request' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
+                sig === 'Pain Point' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                'bg-teal-50 text-teal-700 border-teal-200';
+              return `<span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sigStyle}">${sig}</span>`;
+            })
+            .join('');
+
+          return `
+            <tr class="hover:bg-slate-50/90 transition">
+              <td class="px-4 py-3 align-top whitespace-nowrap">
+                <div class="font-mono text-xs font-bold text-slate-900">${escapeHTML(c.anonId)}</div>
+                <div class="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                  ${escapeHTML(c.source)}
+                </div>
+              </td>
+              <td class="px-4 py-3 align-top whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${tier.badgeClass}">
+                  ${getMochiMascotSVG(c.sentimentTier, 20)}
+                  <span>${tier.label}</span>
+                </span>
+                <div class="mt-1 font-mono text-[10px] text-slate-400">score: ${c.sentimentScore > 0 ? '+' : ''}${c.sentimentScore}</div>
+              </td>
+              <td class="px-4 py-3 align-top whitespace-nowrap">
+                <div class="text-xs font-semibold text-slate-800">${escapeHTML(c.topic)}</div>
+                <div class="mt-1 flex flex-wrap gap-1">${signalsHtml || '<span class="text-[10px] text-slate-400">General</span>'}</div>
+              </td>
+              <td class="px-4 py-3 align-top text-xs text-slate-800 leading-relaxed">
+                ${highlightedText}
+              </td>
+              <td class="px-4 py-3 align-top whitespace-nowrap text-right font-mono text-xs font-semibold text-slate-700">
+                ${c.likes > 0 ? `♥ ${c.likes.toLocaleString()}` : '0'}
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function handleExplorerFilterChange() {
+      APP_STATE.filters.search = document.getElementById('explorerSearchInput').value;
+      APP_STATE.filters.sentiment = document.getElementById('explorerSentimentSelect').value;
+      APP_STATE.filters.topic = document.getElementById('explorerTopicSelect').value;
+      APP_STATE.filters.source = document.getElementById('explorerSourceSelect').value;
+      APP_STATE.filters.sort = document.getElementById('explorerSortSelect').value;
+      APP_STATE.pagination.page = 1;
+      renderSentimentSection();
+      renderCommentExplorer();
+      runQaVerification();
+    }
+
+    function toggleSentimentCardFilter(tierKey) {
+      if (APP_STATE.filters.sentiment === tierKey) {
+        APP_STATE.filters.sentiment = 'ALL';
+      } else {
+        APP_STATE.filters.sentiment = tierKey;
+      }
+      APP_STATE.pagination.page = 1;
+      renderSentimentSection();
+      renderCommentExplorer();
+      runQaVerification();
+    }
+
+    function setSentimentFilter(tierKey) {
+      APP_STATE.filters.sentiment = tierKey;
+      APP_STATE.pagination.page = 1;
+      renderSentimentSection();
+      renderCommentExplorer();
+      runQaVerification();
+    }
+
+    function filterBySource(sourceName) {
+      APP_STATE.filters.source = sourceName;
+      APP_STATE.filters.traceIds = null;
+      APP_STATE.filters.traceLabel = '';
+      APP_STATE.pagination.page = 1;
+      renderCommentExplorer();
+      runQaVerification();
+      document.getElementById('commentExplorerSection').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function traceToInsight(insightIdx) {
+      const ins = APP_STATE.insights[insightIdx];
+      if (!ins) return;
+      APP_STATE.filters = {
+        search: '',
+        sentiment: 'ALL',
+        topic: 'ALL',
+        source: 'ALL',
+        sort: 'likes_desc',
+        traceIds: ins.commentIds,
+        traceLabel: `Insight #${insightIdx + 1}: ${ins.title} (${ins.commentIds.length} backing comments)`
+      };
+      APP_STATE.pagination.page = 1;
+      renderSentimentSection();
+      renderCommentExplorer();
+      runQaVerification();
+      document.getElementById('commentExplorerSection').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function traceToRecommendation(recIdx) {
+      const rec = APP_STATE.recommendations[recIdx];
+      if (!rec) return;
+      APP_STATE.filters = {
+        search: '',
+        sentiment: 'ALL',
+        topic: 'ALL',
+        source: 'ALL',
+        sort: 'likes_desc',
+        traceIds: rec.commentIds,
+        traceLabel: `Recommendation #${recIdx + 1}: ${rec.title} (${rec.commentIds.length} motivating comments)`
+      };
+      APP_STATE.pagination.page = 1;
+      renderSentimentSection();
+      renderCommentExplorer();
+      runQaVerification();
+      document.getElementById('commentExplorerSection').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function clearTraceFilter() {
+      APP_STATE.filters.traceIds = null;
+      APP_STATE.filters.traceLabel = '';
+      APP_STATE.pagination.page = 1;
+      renderCommentExplorer();
+      runQaVerification();
+    }
+
+    function resetAllExplorerFilters() {
+      APP_STATE.filters = {
+        search: '',
+        sentiment: 'ALL',
+        topic: 'ALL',
+        source: 'ALL',
+        sort: 'default',
+        traceIds: null,
+        traceLabel: ''
+      };
+      APP_STATE.pagination.page = 1;
+      renderSentimentSection();
+      renderCommentExplorer();
+      runQaVerification();
+    }
+
+    function changeExplorerPage(delta) {
+      APP_STATE.pagination.page += delta;
+      renderCommentExplorer();
+    }
+
+    /* =========================================================================
+       8. COLUMN MAPPING UI & UPLOAD HANDLERS
+       ========================================================================= */
+    function populateColumnMappingDropdowns() {
+      const selects = [
+        { id: 'mapTextCol', key: 'text', allowNone: false },
+        { id: 'mapSourceCol', key: 'source', allowNone: true },
+        { id: 'mapLikesCol', key: 'likes', allowNone: true },
+        { id: 'mapAuthorCol', key: 'author', allowNone: true },
+        { id: 'mapDateCol', key: 'date', allowNone: true }
+      ];
+
+      selects.forEach(({ id, key, allowNone }) => {
+        const el = document.getElementById(id);
+        const opts = allowNone ? [`<option value="">(Auto / None)</option>`] : [];
+        APP_STATE.headers.forEach(h => {
+          const sel = APP_STATE.mapping[key] === h ? 'selected' : '';
+          opts.push(`<option value="${escapeHTML(h)}" ${sel}>${escapeHTML(h)}</option>`);
+        });
+        el.innerHTML = opts.join('');
+      });
+    }
+
+    function toggleColumnMapper() {
+      const panel = document.getElementById('columnMappingPanel');
+      panel.classList.toggle('hidden');
+    }
+
+    function applyManualMapping() {
+      APP_STATE.mapping = {
+        text: document.getElementById('mapTextCol').value,
+        source: document.getElementById('mapSourceCol').value,
+        likes: document.getElementById('mapLikesCol').value,
+        author: document.getElementById('mapAuthorCol').value,
+        date: document.getElementById('mapDateCol').value
+      };
+      runAnalysisPipeline();
+      showToast('Column mapping updated and dashboard recalculated.');
+    }
+
+    function handleFileUpload(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const text = String(e.target.result || '');
+          const { headers, records } = parseCSV(text);
+          if (headers.length === 0 || records.length === 0) {
+            showToast('The uploaded CSV appears empty or invalid. Please check your file.', true);
+            return;
+          }
+          APP_STATE.fileName = file.name;
+          APP_STATE.headers = headers;
+          APP_STATE.rawRows = records;
+          APP_STATE.mapping = autoDetectSchema(headers);
+
+          runAnalysisPipeline();
+          showToast(`Loaded ${records.length.toLocaleString()} raw rows from "${file.name}".`);
+        } catch (err) {
+          showToast(`CSV parse error: ${err.message}`, true);
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function resetToUploadState() {
+      document.getElementById('csvFileInput').value = '';
+      document.getElementById('dashboardContainer').classList.add('hidden');
+      document.getElementById('headerActions').classList.add('hidden');
+      document.getElementById('headerActions').classList.remove('flex');
+      document.getElementById('uploadLandingSection').classList.remove('hidden');
+    }
+
+    /* =========================================================================
+       9. EXPORT FUNCTIONS (.CSV SUBSET & .MD EXECUTIVE SUMMARY)
+       ========================================================================= */
+    function buildFilteredCSVBlob() {
+      const rows = getFilteredComments();
+      const csvHeaders = ['anon_id', 'source', 'sentiment_5_tier', 'topic', 'comment_text', 'engagement'];
+      const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+      const lines = [csvHeaders.join(',')];
+      rows.forEach(r => {
+        lines.push([
+          escapeCell(r.anonId),
+          escapeCell(r.source),
+          escapeCell(TIER_MAP[r.sentimentTier]?.label || r.sentimentTier),
+          escapeCell(r.topic),
+          escapeCell(r.cleanText),
+          r.likes
+        ].join(','));
+      });
+
+      return new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    }
+
+    function buildExecutiveSummaryBlob() {
+      const { stats, sentimentSummary, sourceSummary, insights, recommendations, fileName } = APP_STATE;
+      const excluded = stats.rawCount - stats.cleanCount;
+
+      const md = [
+        `# SpillTheData — Audience Intelligence Executive Summary`,
+        `- **Source File:** ${fileName}`,
+        `- **Generated:** ${new Date().toISOString()}`,
+        `- **NLP Scope:** Deterministic Client-Side Bilingual (ID + EN) Sentiment Lexicon & TF-IDF Topic Clustering`,
+        ``,
+        `## 1. Data Hygiene Audit (FACT)`,
+        `- **Initial Row Count (Jumlah Data Awal):** ${stats.rawCount.toLocaleString()}`,
+        `- **Clean Comment Count (Jumlah Data Bersih):** ${stats.cleanCount.toLocaleString()} (${stats.retentionPct.toFixed(1)}% retention)`,
+        `- **Excluded Rows:** ${excluded.toLocaleString()} (${stats.duplicateCount.toLocaleString()} duplicates removed + ${stats.emptyCount.toLocaleString()} empty/null rows removed)`,
+        `- **Net Sentiment Score:** ${stats.netSentimentScore > 0 ? '+' : ''}${stats.netSentimentScore}`,
+        ``,
+        `## 2. Five-Category Sentiment Distribution (Denominator = ${stats.cleanCount} Clean Comments)`,
+        `| Sentiment Tier | Label (ID) | Count (n) | Share (%) |`,
+        `| :--- | :--- | ---: | ---: |`,
+        ...sentimentSummary.map(s => `| ${s.label} | ${s.labelId} | ${s.count} | ${s.pct.toFixed(1)}% |`),
+        ``,
+        `## 3. Sentiment & Top Topics per Source (Analisis per Sumber)`,
+        ...sourceSummary.map(src => {
+          const breakdown = src.tiers.map(t => `${t.label}: ${t.pct.toFixed(1)}% (${t.count})`).join(' | ');
+          const topT = src.topTopics.map(t => `${t.topic} (${t.count})`).join(', ') || 'General Discussion';
+          return `- **${src.source}** (${src.total} comments, ${src.shareOfCleanPct.toFixed(1)}%): ${breakdown}\n  - *Top Topics:* ${topT}`;
+        }),
+        ``,
+        `## 4. Top 3 Actionable Audience Insights`,
+        ...insights.map((ins, i) => [
+          `### Insight #${i + 1}: ${ins.title} (${ins.badge})`,
+          `- **FACT:** ${ins.finding}`,
+          `- **INTERPRETATION:** ${ins.whyMatters}`,
+          `- **Anonymized Evidence:**`,
+          ...ins.evidence.map(ev => `  - [${ev.anonId} • ${ev.source} • ${TIER_MAP[ev.sentimentTier]?.label}]: "${ev.cleanText}"`)
+        ].join('\n')),
+        ``,
+        `## 5. Next Content Recommendations`,
+        ...recommendations.map((rec, i) => [
+          `### #${i + 1} ${rec.title}`,
+          `- **Priority:** ${rec.rankLabel}`,
+          `- **Recommended Format:** ${rec.format}`,
+          `- **Why Audiences Want This:** ${rec.rationale}`,
+          `- **Supporting Quotes:**`,
+          ...rec.evidence.map(ev => `  - [${ev.anonId} • ${ev.source}]: "${ev.cleanText}"`)
+        ].join('\n'))
+      ].join('\n');
+
+      return new Blob([md], { type: 'text/markdown;charset=utf-8;' });
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportFilteredCSV() {
+      const blob = buildFilteredCSVBlob();
+      const base = APP_STATE.fileName.replace(/\.csv$/i, '') || 'audience_data';
+      triggerDownload(blob, `${base}_anonymized_subset.csv`);
+      showToast(`Exported ${getFilteredComments().length.toLocaleString()} anonymized rows to CSV.`);
+    }
+
+    function exportExecutiveSummary() {
+      const blob = buildExecutiveSummaryBlob();
+      const base = APP_STATE.fileName.replace(/\.csv$/i, '') || 'audience_data';
+      triggerDownload(blob, `${base}_executive_summary.md`);
+      showToast('Exported Executive Summary (.md) report.');
+    }
+
+    /* =========================================================================
+       10. BUILT-IN VERIFICATION & QA SELF-CHECK AUDIT
+       ========================================================================= */
+    function runQaVerification() {
+      const { stats, sentimentSummary, cleanComments, insights, recommendations } = APP_STATE;
+
+      // Test 1: Count Reconciliation
+      const reconciledTotal = stats.cleanCount + stats.duplicateCount + stats.emptyCount;
+      const t1Pass = stats.rawCount === reconciledTotal;
+
+      // Test 2: 5-Sentiment Denominator Test
+      const sumSentCounts = sentimentSummary.reduce((acc, s) => acc + s.count, 0);
+      const sumSentPcts = sentimentSummary.reduce((acc, s) => acc + s.pct, 0);
+      const t2Pass =
+        sumSentCounts === stats.cleanCount &&
+        (stats.cleanCount === 0 || Math.abs(sumSentPcts - 100.0) <= 0.15);
+
+      // Test 3: Filter Consistency Test
+      const filtered = getFilteredComments();
+      const badgeText = document.getElementById('explorerCountBadge').textContent;
+      const t3Pass = badgeText.includes(`Showing ${filtered.length.toLocaleString()} of ${stats.cleanCount.toLocaleString()}`);
+
+      // Test 4: Traceability & Anonymization Test
+      const validIds = new Set(cleanComments.map(c => c.anonId));
+      const allEvidenceQuotes = [
+        ...insights.flatMap(i => i.evidence),
+        ...recommendations.flatMap(r => r.evidence)
+      ];
+      const hasRawHandle = cleanComments.some(c => /(^|[\s([{"'])@[a-zA-Z0-9._-]+/.test(c.cleanText));
+      const allQuotesValid = allEvidenceQuotes.every(ev => validIds.has(ev.anonId));
+      const t4Pass = !hasRawHandle && allQuotesValid;
+
+      // Test 5: Export Readiness Test
+      const csvBlob = buildFilteredCSVBlob();
+      const mdBlob = buildExecutiveSummaryBlob();
+      const t5Pass = csvBlob.size > 0 && mdBlob.size > 0;
+
+      const checks = [
+        {
+          name: '1. Count Reconciliation Test',
+          pass: t1Pass,
+          detail: `Raw (${stats.rawCount}) === Clean (${stats.cleanCount}) + Dup (${stats.duplicateCount}) + Empty (${stats.emptyCount})`
+        },
+        {
+          name: '2. 5-Sentiment Denominator Test',
+          pass: t2Pass,
+          detail: `Sum counts = ${sumSentCounts} / ${stats.cleanCount} | Sum % = ${sumSentPcts.toFixed(1)}%`
+        },
+        {
+          name: '3. Filter Consistency Test',
+          pass: t3Pass,
+          detail: `Explorer predicate matches UI counter (${filtered.length} rows)`
+        },
+        {
+          name: '4. Traceability & Anonymization Test',
+          pass: t4Pass,
+          detail: `Zero raw @handles detected; ${allEvidenceQuotes.length} quotes mapped to valid User #IDs`
+        },
+        {
+          name: '5. Export Readiness Test',
+          pass: t5Pass,
+          detail: `CSV blob (${csvBlob.size} B) & Summary MD blob (${mdBlob.size} B) verified`
+        }
+      ];
+
+      APP_STATE.qaResults = checks;
+      const passCount = checks.filter(c => c.pass).length;
+
+      const overallBadge = document.getElementById('qaOverallBadge');
+      overallBadge.textContent = `${passCount}/${checks.length} PASS`;
+      overallBadge.className =
+        passCount === checks.length
+          ? 'rounded-md bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800'
+          : 'rounded-md bg-rose-100 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-800';
+
+      document.getElementById('qaChecksList').innerHTML = checks
+        .map(chk => `
+          <div class="rounded-xl border ${chk.pass ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-rose-50/40'} p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900">${escapeHTML(chk.name)}</span>
+              <span class="rounded px-1.5 py-0.5 font-mono text-[10px] font-extrabold ${chk.pass ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">
+                ${chk.pass ? 'PASS' : 'FAIL'}
+              </span>
+            </div>
+            <p class="mt-1.5 font-mono text-[11px] text-slate-600 leading-relaxed">${escapeHTML(chk.detail)}</p>
+          </div>
+        `)
+        .join('');
+    }
+
+    function toggleQaPanel() {
+      const body = document.getElementById('qaPanelBody');
+      const chev = document.getElementById('qaChevron');
+      const isHidden = body.classList.contains('hidden');
+      if (isHidden) {
+        body.classList.remove('hidden');
+        chev.textContent = 'Hide Details ▲';
+      } else {
+        body.classList.add('hidden');
+        chev.textContent = 'Show Details ▼';
+      }
+    }
+
+    /* =========================================================================
+       11. TOAST NOTIFICATIONS & DRAG-AND-DROP EVENT WIRING
+       ========================================================================= */
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const banner = document.getElementById('toastBanner');
+      const dot = document.getElementById('toastDot');
+      const msgEl = document.getElementById('toastMessage');
+      msgEl.textContent = msg;
+      dot.className = `mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${isError ? 'bg-rose-500' : 'bg-teal-600'}`;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 4200);
+    }
+
+    function hideToast() {
+      document.getElementById('toastBanner').classList.add('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('csvFileInput');
+
+      dropZone.addEventListener('click', () => fileInput.click());
+      dropZone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+        }
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-indigo-500', 'bg-indigo-50/60');
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/60');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/60');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFileUpload(e.dataTransfer.files[0]);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
